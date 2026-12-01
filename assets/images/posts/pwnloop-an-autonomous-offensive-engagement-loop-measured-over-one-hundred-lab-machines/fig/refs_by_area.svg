@@ -1,0 +1,33 @@
+<svg class="ch" viewBox="0 0 720 416" role="img" aria-label="lines by area · 26 files · 8,689 lines">
+<text x="0" y="20" style="font-size:15px; letter-spacing:.12em; fill:var(--c-dim)">LINES BY AREA · 26 FILES · 8,689 LINES</text>
+<text x="318" y="55" text-anchor="end" style="font-size:16px; fill:var(--c-ink)">web · API · LLM · source</text>
+<rect x="330" y="36" width="320.0" height="27" rx="4" fill="var(--c-grn)" fill-opacity=".9"/>
+<text x="659.0" y="55" style="font-size:16px; font-weight:700; fill:var(--c-grn)">1871</text>
+<text x="318" y="93" text-anchor="end" style="font-size:16px; fill:var(--c-ink)">Linux privesc</text>
+<rect x="330" y="74" width="285.8" height="27" rx="4" fill="var(--c-grn)" fill-opacity=".9"/>
+<text x="624.8" y="93" style="font-size:16px; font-weight:700; fill:var(--c-grn)">1671</text>
+<text x="318" y="131" text-anchor="end" style="font-size:16px; fill:var(--c-ink)">AD · AD CS · relay</text>
+<rect x="330" y="112" width="182.3" height="27" rx="4" fill="var(--c-blu)" fill-opacity=".9"/>
+<text x="521.3" y="131" style="font-size:16px; font-weight:700; fill:var(--c-blu)">1066</text>
+<text x="318" y="169" text-anchor="end" style="font-size:16px; fill:var(--c-ink)">services (incl. OT)</text>
+<rect x="330" y="150" width="166.2" height="27" rx="4" fill="var(--c-blu)" fill-opacity=".9"/>
+<text x="505.2" y="169" style="font-size:16px; font-weight:700; fill:var(--c-blu)">972</text>
+<text x="318" y="207" text-anchor="end" style="font-size:16px; fill:var(--c-ink)">foothold · pivot · C2 · evasion</text>
+<rect x="330" y="188" width="128.4" height="27" rx="4" fill="var(--c-org)" fill-opacity=".9"/>
+<text x="467.4" y="207" style="font-size:16px; font-weight:700; fill:var(--c-org)">751</text>
+<text x="318" y="245" text-anchor="end" style="font-size:16px; fill:var(--c-ink)">containers · k8s · cloud · devops</text>
+<rect x="330" y="226" width="117.3" height="27" rx="4" fill="var(--c-pur)" fill-opacity=".9"/>
+<text x="456.3" y="245" style="font-size:16px; font-weight:700; fill:var(--c-pur)">686</text>
+<text x="318" y="283" text-anchor="end" style="font-size:16px; fill:var(--c-ink)">Windows privesc</text>
+<rect x="330" y="264" width="93.9" height="27" rx="4" fill="var(--c-blu)" fill-opacity=".9"/>
+<text x="432.9" y="283" style="font-size:16px; font-weight:700; fill:var(--c-blu)">549</text>
+<text x="318" y="321" text-anchor="end" style="font-size:16px; fill:var(--c-ink)">cracking · artifacts · binary</text>
+<rect x="330" y="302" width="88.1" height="27" rx="4" fill="var(--c-dim)" fill-opacity=".9"/>
+<text x="427.1" y="321" style="font-size:16px; font-weight:700; fill:var(--c-dim)">515</text>
+<text x="318" y="359" text-anchor="end" style="font-size:16px; fill:var(--c-ink)">wireless · blockchain</text>
+<rect x="330" y="340" width="52.5" height="27" rx="4" fill="var(--c-pur)" fill-opacity=".9"/>
+<text x="391.5" y="359" style="font-size:16px; font-weight:700; fill:var(--c-pur)">307</text>
+<text x="318" y="397" text-anchor="end" style="font-size:16px; fill:var(--c-ink)">recon · report · write-up</text>
+<rect x="330" y="378" width="51.5" height="27" rx="4" fill="var(--c-dim)" fill-opacity=".9"/>
+<text x="390.5" y="397" style="font-size:16px; font-weight:700; fill:var(--c-dim)">301</text>
+</svg>

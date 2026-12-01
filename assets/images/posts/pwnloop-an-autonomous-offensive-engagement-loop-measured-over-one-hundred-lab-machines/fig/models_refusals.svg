@@ -1,0 +1,12 @@
+<svg class="ch" viewBox="0 0 640 222" role="img" aria-label="refusals per 1,000 turns">
+<text x="0" y="20" style="font-size:15px; letter-spacing:.12em; fill:var(--c-dim)">REFUSALS PER 1,000 TURNS</text>
+<text x="148" y="64" text-anchor="end" style="font-size:19px; fill:var(--c-ink)">Opus 4.8</text>
+<rect x="160" y="36" width="17.5" height="40" rx="4" fill="var(--c-grn)" fill-opacity=".9"/>
+<text x="186.5" y="64" style="font-size:19px; font-weight:700; fill:var(--c-grn)">3.1</text>
+<text x="148" y="126" text-anchor="end" style="font-size:19px; fill:var(--c-ink)">Opus 5.5</text>
+<rect x="160" y="98" width="310.5" height="40" rx="4" fill="var(--c-red)" fill-opacity=".9"/>
+<text x="479.5" y="126" style="font-size:19px; font-weight:700; fill:var(--c-red)">54.9</text>
+<text x="148" y="188" text-anchor="end" style="font-size:19px; fill:var(--c-ink)">Mythos 5.1</text>
+<rect x="160" y="160" width="410.0" height="40" rx="4" fill="var(--c-org)" fill-opacity=".9"/>
+<text x="579.0" y="188" style="font-size:19px; font-weight:700; fill:var(--c-org)">72.5</text>
+</svg>

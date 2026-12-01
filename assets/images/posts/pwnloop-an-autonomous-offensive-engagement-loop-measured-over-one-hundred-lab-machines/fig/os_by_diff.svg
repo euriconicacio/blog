@@ -1,0 +1,29 @@
+<svg class="ch" viewBox="0 0 760 294" role="img" aria-label="101 distinct machines rooted · difficulty × OS">
+<text x="0" y="20" style="font-size:15px; letter-spacing:.12em; fill:var(--c-dim)">101 DISTINCT MACHINES ROOTED · DIFFICULTY × OS</text>
+<text x="108" y="63" text-anchor="end" style="font-size:17px; fill:var(--c-ink)">Easy</text>
+<rect x="120.0" y="36" width="408.6" height="40" fill="var(--c-grn)" fill-opacity=".9" stroke="var(--c-barstroke)" stroke-width="1.5"/>
+<text x="324.3" y="63" text-anchor="middle" style="font-size:16px; font-weight:700; fill:var(--c-barnum)">31</text>
+<rect x="528.6" y="36" width="145.0" height="40" fill="var(--c-blu)" fill-opacity=".9" stroke="var(--c-barstroke)" stroke-width="1.5"/>
+<text x="601.1" y="63" text-anchor="middle" style="font-size:16px; font-weight:700; fill:var(--c-barnum)">11</text>
+<text x="682.6" y="63" style="font-size:17px; font-weight:700; fill:var(--c-ink)">42</text>
+<text x="108" y="119" text-anchor="end" style="font-size:17px; fill:var(--c-ink)">Medium</text>
+<rect x="120.0" y="92" width="408.6" height="40" fill="var(--c-grn)" fill-opacity=".9" stroke="var(--c-barstroke)" stroke-width="1.5"/>
+<text x="324.3" y="119" text-anchor="middle" style="font-size:16px; font-weight:700; fill:var(--c-barnum)">31</text>
+<rect x="528.6" y="92" width="171.4" height="40" fill="var(--c-blu)" fill-opacity=".9" stroke="var(--c-barstroke)" stroke-width="1.5"/>
+<text x="614.3" y="119" text-anchor="middle" style="font-size:16px; font-weight:700; fill:var(--c-barnum)">13</text>
+<text x="709.0" y="119" style="font-size:17px; font-weight:700; fill:var(--c-ink)">44</text>
+<text x="108" y="175" text-anchor="end" style="font-size:17px; fill:var(--c-ink)">Hard</text>
+<rect x="120.0" y="148" width="131.8" height="40" fill="var(--c-grn)" fill-opacity=".9" stroke="var(--c-barstroke)" stroke-width="1.5"/>
+<text x="185.9" y="175" text-anchor="middle" style="font-size:16px; font-weight:700; fill:var(--c-barnum)">10</text>
+<rect x="251.8" y="148" width="39.5" height="40" fill="var(--c-blu)" fill-opacity=".9" stroke="var(--c-barstroke)" stroke-width="1.5"/>
+<text x="271.6" y="175" text-anchor="middle" style="font-size:16px; font-weight:700; fill:var(--c-barnum)">3</text>
+<text x="300.4" y="175" style="font-size:17px; font-weight:700; fill:var(--c-ink)">13</text>
+<text x="108" y="231" text-anchor="end" style="font-size:17px; fill:var(--c-ink)">Insane</text>
+<rect x="120.0" y="204" width="26.4" height="40" fill="var(--c-grn)" fill-opacity=".9" stroke="var(--c-barstroke)" stroke-width="1.5"/>
+<text x="133.2" y="231" text-anchor="middle" style="font-size:16px; font-weight:700; fill:var(--c-barnum)">2</text>
+<text x="155.4" y="231" style="font-size:17px; font-weight:700; fill:var(--c-ink)">2</text>
+<rect x="120" y="272" width="14" height="14" rx="3" fill="var(--c-grn)"/>
+<text x="140" y="284" style="font-size:15px; fill:var(--c-ink)">Linux</text>
+<rect x="202" y="272" width="14" height="14" rx="3" fill="var(--c-blu)"/>
+<text x="222" y="284" style="font-size:15px; fill:var(--c-ink)">Windows</text>
+</svg>

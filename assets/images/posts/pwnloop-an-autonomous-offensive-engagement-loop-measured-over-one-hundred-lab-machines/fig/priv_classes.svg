@@ -1,0 +1,33 @@
+<svg class="ch" viewBox="0 0 560 366" role="img" aria-label="privesc · machines with the class">
+<text x="0" y="20" style="font-size:15px; letter-spacing:.12em; fill:var(--c-dim)">PRIVESC · MACHINES WITH THE CLASS</text>
+<text x="238" y="53" text-anchor="end" style="font-size:16px; fill:var(--c-ink)">sudo misconfig</text>
+<rect x="250" y="36" width="240.0" height="24" rx="4" fill="var(--c-blu)" fill-opacity=".9"/>
+<text x="499.0" y="53" style="font-size:16px; font-weight:700; fill:var(--c-blu)">32</text>
+<text x="238" y="86" text-anchor="end" style="font-size:16px; fill:var(--c-ink)">credential in file</text>
+<rect x="250" y="69" width="202.5" height="24" rx="4" fill="var(--c-blu)" fill-opacity=".9"/>
+<text x="461.5" y="86" style="font-size:16px; font-weight:700; fill:var(--c-blu)">27</text>
+<text x="238" y="119" text-anchor="end" style="font-size:16px; fill:var(--c-ink)">known CVE</text>
+<rect x="250" y="102" width="172.5" height="24" rx="4" fill="var(--c-blu)" fill-opacity=".9"/>
+<text x="431.5" y="119" style="font-size:16px; font-weight:700; fill:var(--c-blu)">23</text>
+<text x="238" y="152" text-anchor="end" style="font-size:16px; fill:var(--c-ink)">password reuse</text>
+<rect x="250" y="135" width="90.0" height="24" rx="4" fill="var(--c-blu)" fill-opacity=".9"/>
+<text x="349.0" y="152" style="font-size:16px; font-weight:700; fill:var(--c-blu)">12</text>
+<text x="238" y="185" text-anchor="end" style="font-size:16px; fill:var(--c-ink)">hash cracked</text>
+<rect x="250" y="168" width="67.5" height="24" rx="4" fill="var(--c-blu)" fill-opacity=".9"/>
+<text x="326.5" y="185" style="font-size:16px; font-weight:700; fill:var(--c-blu)">9</text>
+<text x="238" y="218" text-anchor="end" style="font-size:16px; fill:var(--c-ink)">cron / timer</text>
+<rect x="250" y="201" width="67.5" height="24" rx="4" fill="var(--c-blu)" fill-opacity=".9"/>
+<text x="326.5" y="218" style="font-size:16px; font-weight:700; fill:var(--c-blu)">9</text>
+<text x="238" y="251" text-anchor="end" style="font-size:16px; fill:var(--c-ink)">ACL/DACL abuse</text>
+<rect x="250" y="234" width="60.0" height="24" rx="4" fill="var(--c-blu)" fill-opacity=".9"/>
+<text x="319.0" y="251" style="font-size:16px; font-weight:700; fill:var(--c-blu)">8</text>
+<text x="238" y="284" text-anchor="end" style="font-size:16px; fill:var(--c-ink)">command injection</text>
+<rect x="250" y="267" width="52.5" height="24" rx="4" fill="var(--c-blu)" fill-opacity=".9"/>
+<text x="311.5" y="284" style="font-size:16px; font-weight:700; fill:var(--c-blu)">7</text>
+<text x="238" y="317" text-anchor="end" style="font-size:16px; fill:var(--c-ink)">container escape</text>
+<rect x="250" y="300" width="52.5" height="24" rx="4" fill="var(--c-blu)" fill-opacity=".9"/>
+<text x="311.5" y="317" style="font-size:16px; font-weight:700; fill:var(--c-blu)">7</text>
+<text x="238" y="350" text-anchor="end" style="font-size:16px; fill:var(--c-ink)">DCSync</text>
+<rect x="250" y="333" width="45.0" height="24" rx="4" fill="var(--c-blu)" fill-opacity=".9"/>
+<text x="304.0" y="350" style="font-size:16px; font-weight:700; fill:var(--c-blu)">6</text>
+</svg>
