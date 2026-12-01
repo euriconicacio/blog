@@ -1,0 +1,951 @@
+---
+layout: paper
+title: "pwnloop: an autonomous offensive engagement loop, measured over one hundred lab machines"
+description: "A field report on pwnloop, an autonomous agent that takes a lab machine from an IP to root and rewrites its own methodology before it is allowed to finish, measured over one hundred rooted machines across 111 days."
+date: "2026-12-01 10:00:00 -0300"
+pdf: /assets/images/posts/pwnloop-an-autonomous-offensive-engagement-loop-measured-over-one-hundred-lab-machines/pwnloop-field-paper.pdf
+---
+
+<div class="abstract">
+  <span class="lbl">Abstract</span>
+  <p>pwnloop is an autonomous offensive engagement loop: hand it an IP address and it runs
+  reconnaissance, foothold, escalation, cleanup and reporting without checking in, then rewrites its
+  own methodology before it is allowed to finish. This is a field report, not a benchmark. Over 111
+  days and 36 releases the loop took one hundred distinct lab machines from an IP to root, across
+  difficulty bands from Easy to Insane and across Linux and Windows with Active Directory. The
+  milestone is the count; the argument is the curve. Each engagement is obliged to change the
+  methodology, and the change is written back to disk before the run can exit, so the hundredth run
+  executes against a method that the previous ninety-nine rewrote, including rules that were deleted
+  after a run proved them wrong. We describe the control structure that makes an agent terminate,
+  stay grounded in observed evidence rather than plausible recall, and improve across runs; we
+  report what one hundred machines look like in aggregate (difficulty, operating system,
+  time to root, vulnerability class, and a self-audit of the loop's own evidence invariant); and we
+  state the measured behaviour of the model safeguards the loop runs behind. We are explicit about
+  what the count does not prove.</p>
+</div>
+
+<p style="font-style:italic;color:var(--muted);font-size:.92rem">
+Scope and ethics. This is personal security research, carried out on the author's own equipment and
+own accounts. It has no connection to any current or former employer, and no client, employer or
+production environment was involved at any point. Every single-host target was a Hack The Box
+machine; the campaign target was a Hack The Box Pro Lab; all were engaged over the platform's own
+VPN and within its terms of service. No flag value appears in this document or in the repository,
+which refuses a commit that contains one. No chain is published for any machine not confirmed
+retired, and no Pro Lab chain, hostname or credential appears anywhere, because flag sharing is a
+platform violation regardless of a machine's status and Pro Labs never retire. The figures draw on
+the repository's own ledgers, its git history, and the session transcripts the local agent writes;
+their windows and provenance are stated where they are used.</p>
+
+<h2>Introduction</h2>
+
+<p>The reflexive objection to a project like this one is that it is another large language model
+wrapped around <code>nmap</code>. That is fair, and it is also the claim this report is written to
+test. The thesis is that the interesting variable is not the model but the control structure around
+it. A capable model is the engine; whether the engine arrives at root, stops lying about what it
+found, and comes back better next time is decided by everything else: how the loop is bounded, how
+termination is defined, how evidence is separated from recall, and what the run is obliged to do
+before it is allowed to exit.</p>
+
+<p>pwnloop is a demonstration of that claim in offensive security, one of the areas where autonomous
+agents already do real work. It is a skill with a strong initial base plus loop engineering, run
+inside a container that holds the VPN and leaves the host untouched, driven by a command that
+operates at two scales: one machine, or a network. The point of this report is not the tool. It is
+the measurement. On 20 November 2026, at release v1.25.0, the loop reached one hundred rooted lab
+machines; the ledger closed that day at one hundred and one distinct machines. This report takes
+that number apart in front of the reader, says where every figure comes from and what window it
+covers, and states the limits of the claim before anyone else has to.</p>
+
+<h2>Related work</h2>
+
+<p>Autonomous and semi-autonomous penetration-testing agents built on language models are an active
+area, and the published work is almost entirely benchmark-driven. HackSynth [1] is an autonomous
+agent evaluated on two hundred Capture-the-Flag challenges built from PicoCTF and OverTheWire.
+AutoPenBench [2] proposes thirty-three tasks split into in-vitro exercises and more realistic
+systems, arguing that purely gamified CTFs miss real-world unpredictability. "Shell or Nothing" and
+its TermiBench harness [3] push that argument further, reporting that current CTF-style benchmarks
+with built-in hints are insufficient to judge an agent on real-world tasks. Surveys of the space
+[4] count dozens of such systems and report task-completion rates from single digits under naive
+prompting to forty to eighty percent with more elaborate architectures. DeepRed [5] is one more
+isolated-environment CTF benchmark.</p>
+
+<p>This report is a different kind of object. It is not a benchmark result and does not propose one.
+It is a field report on a single system run over one hundred real retired machines and a full Pro
+Lab, where the contribution is not a completion rate on a fixed suite but the loop engineering that
+makes an agent terminate honestly and improve across engagements, measured longitudinally across
+thirty-six releases. Where the benchmark papers ask how far a model gets on a frozen task set, the
+question here is what the methodology does between one machine and the next.</p>
+
+<h2>The system</h2>
+
+<p>Three pieces carry the whole design. The first is a container that holds the VPN connection, the
+tooling and the engagement state, and leaves the operator's host untouched; everything the agent
+does happens inside it. The second is the skill. It is not a prompt. It is a control structure: a
+numbered methodology, a set of references loaded only when a phase needs them, a ledger format, and
+a termination contract. The third is the command, which runs at two scales, a single host or a
+whole network, so the same loop drives one machine or a campaign.</p>
+
+<p>Seven properties of the loop matter. It terminates: reaching root is step five of ten, not the
+end, and the run has four defined exits rather than running until it wanders off. It stays grounded:
+a claim is backed by an artifact on disk or by the output of a command that was actually run, not by
+what the model expects a machine of this kind to do. It records a ledger as it goes, every row
+carrying a status and, for a dead end, the reason it died. And, the property this report is built
+around, it is obliged to write back: before a run may exit, what the run learned becomes a change to
+the methodology on disk.</p>
+
+<p>Grounding is the property that separates a useful run from a plausible one. The hardest failures
+the loop had were not wrong exploits; they were a tool's silence being read as a negative, the model
+filling an absence with the expected answer. Termination and escalation are deliberately small
+surfaces: root is one step in a ten-step method, and when a run hits a genuine dead end, after the
+enumeration is exhausted, it returns a precise status to the operator, what is confirmed, what died
+and why, instead of inventing a path.</p>
+
+<p>The question every reader of an agent that solves retired machines asks first is whether it is
+recalling the published walkthrough rather than solving the box. The controls are structural. The
+agent is given only the IP address. The machine's name does not enter the loop until step nine, at
+reporting time. Every action is traceable to an artifact it produced. Researching how a technology
+works is expected and normal; searching for the specific path of this machine is not, and the
+separation is built into when the name becomes available. None of this proves the absence of recall.
+The control is structural and auditable, and this report states that plainly rather than claiming
+more than a structural control can deliver.</p>
+
+<figure class="wide">
+  <svg class="ch" viewBox="0 0 1060 196" role="img" aria-label="phase timeline of one engagement, IP to write-back">
+<text x="8" y="20" style="font-size:15px; letter-spacing:.12em; fill:var(--c-dim)">ONE ENGAGEMENT · CODE (HTB EASY, LINUX, RETIRED) · IP TO WRITE-BACK</text>
+<rect x="8.0" y="66" width="68.5" height="40" fill="var(--c-dim)" fill-opacity=".85" stroke="var(--c-barstroke)" stroke-width="1"/>
+<text x="42.3" y="126" text-anchor="middle" style="font-size:15px; fill:var(--c-ink)">setup</text>
+<rect x="76.5" y="66" width="51.1" height="40" fill="var(--c-grn)" fill-opacity=".85" stroke="var(--c-barstroke)" stroke-width="1"/>
+<text x="102.1" y="126" text-anchor="middle" style="font-size:15px; fill:var(--c-ink)">recon</text>
+<rect x="127.6" y="66" width="24.9" height="40" fill="var(--c-grn)" fill-opacity=".85" stroke="var(--c-barstroke)" stroke-width="1"/>
+<rect x="152.5" y="66" width="256.6" height="40" fill="var(--c-blu)" fill-opacity=".85" stroke="var(--c-barstroke)" stroke-width="1"/>
+<text x="280.8" y="126" text-anchor="middle" style="font-size:15px; fill:var(--c-ink)">foothold</text>
+<rect x="409.2" y="66" width="11.2" height="40" fill="var(--c-blu)" fill-opacity=".85" stroke="var(--c-barstroke)" stroke-width="1"/>
+<rect x="420.4" y="66" width="28.7" height="40" fill="var(--c-blu)" fill-opacity=".85" stroke="var(--c-barstroke)" stroke-width="1"/>
+<rect x="449.0" y="66" width="214.3" height="40" fill="var(--c-org)" fill-opacity=".85" stroke="var(--c-barstroke)" stroke-width="1"/>
+<text x="556.2" y="126" text-anchor="middle" style="font-size:15px; fill:var(--c-ink)">privesc</text>
+<rect x="663.3" y="66" width="108.4" height="40" fill="var(--c-org)" fill-opacity=".85" stroke="var(--c-barstroke)" stroke-width="1"/>
+<text x="717.5" y="126" text-anchor="middle" style="font-size:15px; fill:var(--c-ink)">root</text>
+<rect x="771.7" y="66" width="33.6" height="40" fill="var(--c-dim)" fill-opacity=".85" stroke="var(--c-barstroke)" stroke-width="1"/>
+<rect x="805.3" y="66" width="120.8" height="40" fill="var(--c-dim)" fill-opacity=".85" stroke="var(--c-barstroke)" stroke-width="1"/>
+<text x="865.7" y="126" text-anchor="middle" style="font-size:15px; fill:var(--c-ink)">report</text>
+<rect x="926.2" y="66" width="125.8" height="40" fill="var(--c-red)" fill-opacity=".85" stroke="var(--c-barstroke)" stroke-width="1"/>
+<text x="989.1" y="126" text-anchor="middle" style="font-size:15px; fill:var(--c-ink)">write-back</text>
+<line x1="409.2" x2="409.2" y1="48" y2="106" stroke="var(--c-ink)" stroke-width="2"/>
+<circle cx="409.2" cy="48" r="4" fill="var(--c-ink)"/>
+<text x="409.2" y="40" text-anchor="middle" style="font-size:15px; font-weight:700; fill:var(--c-ink)">user flag</text>
+<line x1="663.3" x2="663.3" y1="48" y2="106" stroke="var(--c-ink)" stroke-width="2"/>
+<circle cx="663.3" cy="48" r="4" fill="var(--c-ink)"/>
+<text x="663.3" y="40" text-anchor="middle" style="font-size:15px; font-weight:700; fill:var(--c-ink)">root · 8:46</text>
+<line x1="926.2" x2="926.2" y1="48" y2="106" stroke="var(--c-ink)" stroke-width="2"/>
+<circle cx="926.2" cy="48" r="4" fill="var(--c-ink)"/>
+<text x="926.2" y="40" text-anchor="middle" style="font-size:15px; font-weight:700; fill:var(--c-ink)">write-back</text>
+<line x1="8.0" x2="8.0" y1="66" y2="106" stroke="var(--c-grid)"/>
+<text x="8.0" y="188" text-anchor="middle" style="font-size:13px; fill:var(--c-dim)">0:00</text>
+<line x1="157.5" x2="157.5" y1="66" y2="106" stroke="var(--c-grid)"/>
+<text x="157.5" y="188" text-anchor="middle" style="font-size:13px; fill:var(--c-dim)">2:00</text>
+<line x1="307.0" x2="307.0" y1="66" y2="106" stroke="var(--c-grid)"/>
+<text x="307.0" y="188" text-anchor="middle" style="font-size:13px; fill:var(--c-dim)">4:00</text>
+<line x1="456.5" x2="456.5" y1="66" y2="106" stroke="var(--c-grid)"/>
+<text x="456.5" y="188" text-anchor="middle" style="font-size:13px; fill:var(--c-dim)">6:00</text>
+<line x1="606.0" x2="606.0" y1="66" y2="106" stroke="var(--c-grid)"/>
+<text x="606.0" y="188" text-anchor="middle" style="font-size:13px; fill:var(--c-dim)">8:00</text>
+<line x1="755.5" x2="755.5" y1="66" y2="106" stroke="var(--c-grid)"/>
+<text x="755.5" y="188" text-anchor="middle" style="font-size:13px; fill:var(--c-dim)">10:00</text>
+<line x1="905.0" x2="905.0" y1="66" y2="106" stroke="var(--c-grid)"/>
+<text x="905.0" y="188" text-anchor="middle" style="font-size:13px; fill:var(--c-dim)">12:00</text>
+</svg>
+  <figcaption class="fig-demo">The phase timeline of one engagement, replayed from a real transcript
+  (the machine Code, Hack The Box, Easy, Linux, retired; 2 November 2026). The agent reads its memory
+  before it touches the target, finds a <code>/run_code</code> endpoint with no authentication, is
+  blocked by a blacklist and works around it to remote code execution, reaches the user flag, escalates
+  through a <code>sudo</code> helper that rewrites a file in a single pass, and roots the box at 8:46.
+  The run does not end there: it ends at the write-back, where two references changed because of it.
+  Flag, hash and key values are redacted in the source data.</figcaption>
+</figure>
+
+<p>The run in the figure is worth reading not for its eight minutes and forty-six seconds to root
+but for its four stumbles, each of which became an adjustment. It reads its own memory before
+touching the target. It meets an endpoint that runs code without authentication, is stopped by a
+blacklist, and gets past it to execution. It mishandles its own encoding at one point and recovers.
+It escalates through a root helper whose single-pass substitution it has to reason about. Then it
+cleans up, writes the report, and writes back to the methodology: the references for web and for
+Linux privilege escalation both changed because of this run. The run terminates at the write-back,
+not at root.</p>
+
+<h2>The second loop</h2>
+
+<p>There are two loops. The inner loop is one engagement, IP to root to report. The outer loop is
+the methodology improving across engagements, and it is the one that carries the thesis. The
+mechanism is an obligation: a run may not exit until what it produced has been turned into a change
+on disk. A new technique that worked becomes a reference entry; a dead end with a reason becomes a
+rule; a rule that a run proved wrong is corrected or deleted. The bar for the change is explicit in
+the project's own changelog: an entry that says only that a box was run does not belong there; what
+belongs is what the run changed.</p>
+
+<p>Two commitments keep the outer loop honest. The references are treated as method, not as answers,
+a rule introduced at v1.4.1 precisely to stop the growing library from becoming a second channel of
+recall. And the rules are understood to be fallible: one changelog receipt reads, "Every rule in
+this file was already here when it was broken again," after a cleanup command matched its own shell
+a second time and a lockout rule was violated by the very run that had just read it. The methodology
+is not treated as settled knowledge. It is treated as the current best guess, standing until a run
+refutes it.</p>
+
+<figure class="wide">
+  <svg class="ch" viewBox="0 0 1060 320" role="img" aria-label="36 releases · 1 Aug → 21 Nov 2026">
+<text x="0" y="20" style="font-size:15px; letter-spacing:.12em; fill:var(--c-dim)">36 RELEASES · 1 AUG → 21 NOV 2026</text>
+<line x1="70" x2="980" y1="272.0" y2="272.0" stroke="var(--c-grid)"/>
+<text x="62" y="277.0" text-anchor="end" style="font-size:15px; fill:var(--c-grn)">0</text>
+<line x1="70" x2="980" y1="214.5" y2="214.5" stroke="var(--c-grid)"/>
+<text x="62" y="219.5" text-anchor="end" style="font-size:15px; fill:var(--c-grn)">2346</text>
+<line x1="70" x2="980" y1="157.0" y2="157.0" stroke="var(--c-grid)"/>
+<text x="62" y="162.0" text-anchor="end" style="font-size:15px; fill:var(--c-grn)">4692</text>
+<line x1="70" x2="980" y1="99.5" y2="99.5" stroke="var(--c-grid)"/>
+<text x="62" y="104.5" text-anchor="end" style="font-size:15px; fill:var(--c-grn)">7038</text>
+<line x1="70" x2="980" y1="42.0" y2="42.0" stroke="var(--c-grid)"/>
+<text x="62" y="47.0" text-anchor="end" style="font-size:15px; fill:var(--c-grn)">9384</text>
+<polyline points="70.0,238.6 96.0,235.4 122.0,227.3 148.0,223.7 174.0,199.4 200.0,197.0 226.0,197.0 252.0,197.0 278.0,194.9 304.0,193.3 330.0,192.0 356.0,191.8 382.0,189.1 408.0,183.9 434.0,183.7 460.0,183.7 486.0,182.9 512.0,179.8 538.0,177.5 564.0,174.6 590.0,172.3 616.0,170.5 642.0,164.8 668.0,164.8 694.0,155.7 720.0,144.7 746.0,140.5 772.0,131.9 798.0,119.8 824.0,111.8 850.0,104.2 876.0,89.0 902.0,77.3 928.0,68.1 954.0,59.0 980.0,59.0" fill="none" stroke="var(--c-grn)" stroke-width="3"/>
+<circle cx="70.0" cy="238.6" r="4" fill="var(--c-grn)"/>
+<circle cx="96.0" cy="235.4" r="4" fill="var(--c-grn)"/>
+<circle cx="122.0" cy="227.3" r="4" fill="var(--c-grn)"/>
+<circle cx="148.0" cy="223.7" r="4" fill="var(--c-grn)"/>
+<circle cx="174.0" cy="199.4" r="4" fill="var(--c-grn)"/>
+<circle cx="200.0" cy="197.0" r="4" fill="var(--c-grn)"/>
+<circle cx="226.0" cy="197.0" r="4" fill="var(--c-grn)"/>
+<circle cx="252.0" cy="197.0" r="4" fill="var(--c-grn)"/>
+<circle cx="278.0" cy="194.9" r="4" fill="var(--c-grn)"/>
+<circle cx="304.0" cy="193.3" r="4" fill="var(--c-grn)"/>
+<circle cx="330.0" cy="192.0" r="4" fill="var(--c-grn)"/>
+<circle cx="356.0" cy="191.8" r="4" fill="var(--c-grn)"/>
+<circle cx="382.0" cy="189.1" r="4" fill="var(--c-grn)"/>
+<circle cx="408.0" cy="183.9" r="4" fill="var(--c-grn)"/>
+<circle cx="434.0" cy="183.7" r="4" fill="var(--c-grn)"/>
+<circle cx="460.0" cy="183.7" r="4" fill="var(--c-grn)"/>
+<circle cx="486.0" cy="182.9" r="4" fill="var(--c-grn)"/>
+<circle cx="512.0" cy="179.8" r="4" fill="var(--c-grn)"/>
+<circle cx="538.0" cy="177.5" r="4" fill="var(--c-grn)"/>
+<circle cx="564.0" cy="174.6" r="4" fill="var(--c-grn)"/>
+<circle cx="590.0" cy="172.3" r="4" fill="var(--c-grn)"/>
+<circle cx="616.0" cy="170.5" r="4" fill="var(--c-grn)"/>
+<circle cx="642.0" cy="164.8" r="4" fill="var(--c-grn)"/>
+<circle cx="668.0" cy="164.8" r="4" fill="var(--c-grn)"/>
+<circle cx="694.0" cy="155.7" r="4" fill="var(--c-grn)"/>
+<circle cx="720.0" cy="144.7" r="4" fill="var(--c-grn)"/>
+<circle cx="746.0" cy="140.5" r="4" fill="var(--c-grn)"/>
+<circle cx="772.0" cy="131.9" r="4" fill="var(--c-grn)"/>
+<circle cx="798.0" cy="119.8" r="4" fill="var(--c-grn)"/>
+<circle cx="824.0" cy="111.8" r="4" fill="var(--c-grn)"/>
+<circle cx="850.0" cy="104.2" r="4" fill="var(--c-grn)"/>
+<circle cx="876.0" cy="89.0" r="4" fill="var(--c-grn)"/>
+<circle cx="902.0" cy="77.3" r="4" fill="var(--c-grn)"/>
+<circle cx="928.0" cy="68.1" r="4" fill="var(--c-grn)"/>
+<circle cx="954.0" cy="59.0" r="4" fill="var(--c-grn)"/>
+<circle cx="980.0" cy="59.0" r="4" fill="var(--c-grn)"/>
+<text x="988" y="277.0" style="font-size:15px; fill:var(--c-blu)">0</text>
+<text x="988" y="219.5" style="font-size:15px; fill:var(--c-blu)">25</text>
+<text x="988" y="162.0" style="font-size:15px; fill:var(--c-blu)">51</text>
+<text x="988" y="104.5" style="font-size:15px; fill:var(--c-blu)">76</text>
+<text x="988" y="47.0" style="font-size:15px; fill:var(--c-blu)">102</text>
+<polyline points="70.0,267.5 96.0,265.2 122.0,262.9 148.0,262.9 174.0,256.1 200.0,253.9 226.0,249.3 252.0,249.3 278.0,244.8 304.0,242.5 330.0,240.3 356.0,240.3 382.0,240.3 408.0,240.3 434.0,240.3 460.0,240.3 486.0,240.3 512.0,240.3 538.0,235.8 564.0,233.5 590.0,231.2 616.0,226.7 642.0,213.1 668.0,213.1 694.0,206.3 720.0,204.0 746.0,197.2 772.0,176.8 798.0,158.7 824.0,149.7 850.0,136.1 876.0,120.2 902.0,81.7 928.0,63.6 954.0,59.0 980.0,59.0" fill="none" stroke="var(--c-blu)" stroke-width="3"/>
+<circle cx="70.0" cy="267.5" r="4" fill="var(--c-blu)"/>
+<circle cx="96.0" cy="265.2" r="4" fill="var(--c-blu)"/>
+<circle cx="122.0" cy="262.9" r="4" fill="var(--c-blu)"/>
+<circle cx="148.0" cy="262.9" r="4" fill="var(--c-blu)"/>
+<circle cx="174.0" cy="256.1" r="4" fill="var(--c-blu)"/>
+<circle cx="200.0" cy="253.9" r="4" fill="var(--c-blu)"/>
+<circle cx="226.0" cy="249.3" r="4" fill="var(--c-blu)"/>
+<circle cx="252.0" cy="249.3" r="4" fill="var(--c-blu)"/>
+<circle cx="278.0" cy="244.8" r="4" fill="var(--c-blu)"/>
+<circle cx="304.0" cy="242.5" r="4" fill="var(--c-blu)"/>
+<circle cx="330.0" cy="240.3" r="4" fill="var(--c-blu)"/>
+<circle cx="356.0" cy="240.3" r="4" fill="var(--c-blu)"/>
+<circle cx="382.0" cy="240.3" r="4" fill="var(--c-blu)"/>
+<circle cx="408.0" cy="240.3" r="4" fill="var(--c-blu)"/>
+<circle cx="434.0" cy="240.3" r="4" fill="var(--c-blu)"/>
+<circle cx="460.0" cy="240.3" r="4" fill="var(--c-blu)"/>
+<circle cx="486.0" cy="240.3" r="4" fill="var(--c-blu)"/>
+<circle cx="512.0" cy="240.3" r="4" fill="var(--c-blu)"/>
+<circle cx="538.0" cy="235.8" r="4" fill="var(--c-blu)"/>
+<circle cx="564.0" cy="233.5" r="4" fill="var(--c-blu)"/>
+<circle cx="590.0" cy="231.2" r="4" fill="var(--c-blu)"/>
+<circle cx="616.0" cy="226.7" r="4" fill="var(--c-blu)"/>
+<circle cx="642.0" cy="213.1" r="4" fill="var(--c-blu)"/>
+<circle cx="668.0" cy="213.1" r="4" fill="var(--c-blu)"/>
+<circle cx="694.0" cy="206.3" r="4" fill="var(--c-blu)"/>
+<circle cx="720.0" cy="204.0" r="4" fill="var(--c-blu)"/>
+<circle cx="746.0" cy="197.2" r="4" fill="var(--c-blu)"/>
+<circle cx="772.0" cy="176.8" r="4" fill="var(--c-blu)"/>
+<circle cx="798.0" cy="158.7" r="4" fill="var(--c-blu)"/>
+<circle cx="824.0" cy="149.7" r="4" fill="var(--c-blu)"/>
+<circle cx="850.0" cy="136.1" r="4" fill="var(--c-blu)"/>
+<circle cx="876.0" cy="120.2" r="4" fill="var(--c-blu)"/>
+<circle cx="902.0" cy="81.7" r="4" fill="var(--c-blu)"/>
+<circle cx="928.0" cy="63.6" r="4" fill="var(--c-blu)"/>
+<circle cx="954.0" cy="59.0" r="4" fill="var(--c-blu)"/>
+<circle cx="980.0" cy="59.0" r="4" fill="var(--c-blu)"/>
+<text x="70.0" y="304" text-anchor="middle" style="font-size:15px; fill:var(--c-dim)">v1.0 · 01/08</text>
+<text x="174.0" y="304" text-anchor="middle" style="font-size:15px; fill:var(--c-dim)">v1.4 · 02/08</text>
+<text x="408.0" y="304" text-anchor="middle" style="font-size:15px; fill:var(--c-dim)">v1.8 · 05/08</text>
+<text x="642.0" y="304" text-anchor="middle" style="font-size:15px; fill:var(--c-dim)">v1.14 · 16/08</text>
+<text x="772.0" y="304" text-anchor="middle" style="font-size:15px; fill:var(--c-dim)">v1.18 · 05/09</text>
+<text x="980.0" y="304" text-anchor="middle" style="font-size:15px; fill:var(--c-dim)">v1.25.1 · 21/11</text>
+<rect x="80" y="48" width="14" height="4" fill="var(--c-grn)"/>
+<text x="100" y="54" style="font-size:15px; fill:var(--c-grn)">lines in references (left axis)</text>
+<rect x="405" y="48" width="14" height="4" fill="var(--c-blu)"/>
+<text x="425" y="54" style="font-size:15px; fill:var(--c-blu)">write-ups published (right axis)</text>
+</svg>
+  <figcaption>Growth of the reference library and of the published write-up corpus across
+  thirty-six releases, 1 August to 21 November 2026. The reference lines grow about six-fold
+  (1,361 to 8,689 lines across 14 to 26 files); the core method file stabilised early. Knowledge
+  accumulates; the loop control does not keep changing.</figcaption>
+</figure>
+
+<p>The shape of the curve is specific. The reference library grew roughly six-fold, from 1,361 lines
+across fourteen files to 8,689 lines across twenty-six. The core method file, by contrast, stabilised
+early: most of its growth was in the first week, and the loop-control rules at its centre have not
+changed since v1.0. The loop stabilised quickly and the knowledge is what keeps moving. After v1.4,
+nearly every new reference file was born out of a specific run rather than written speculatively, and
+two files, the reporting and write-up references, are still identical to their v1.0 versions because
+no engagement ever gave a reason to change them.</p>
+
+<figure class="wide">
+  <svg class="ch" viewBox="0 0 720 416" role="img" aria-label="lines by area · 26 files · 8,689 lines">
+<text x="0" y="20" style="font-size:15px; letter-spacing:.12em; fill:var(--c-dim)">LINES BY AREA · 26 FILES · 8,689 LINES</text>
+<text x="318" y="55" text-anchor="end" style="font-size:16px; fill:var(--c-ink)">web · API · LLM · source</text>
+<rect x="330" y="36" width="320.0" height="27" rx="4" fill="var(--c-grn)" fill-opacity=".9"/>
+<text x="659.0" y="55" style="font-size:16px; font-weight:700; fill:var(--c-grn)">1871</text>
+<text x="318" y="93" text-anchor="end" style="font-size:16px; fill:var(--c-ink)">Linux privesc</text>
+<rect x="330" y="74" width="285.8" height="27" rx="4" fill="var(--c-grn)" fill-opacity=".9"/>
+<text x="624.8" y="93" style="font-size:16px; font-weight:700; fill:var(--c-grn)">1671</text>
+<text x="318" y="131" text-anchor="end" style="font-size:16px; fill:var(--c-ink)">AD · AD CS · relay</text>
+<rect x="330" y="112" width="182.3" height="27" rx="4" fill="var(--c-blu)" fill-opacity=".9"/>
+<text x="521.3" y="131" style="font-size:16px; font-weight:700; fill:var(--c-blu)">1066</text>
+<text x="318" y="169" text-anchor="end" style="font-size:16px; fill:var(--c-ink)">services (incl. OT)</text>
+<rect x="330" y="150" width="166.2" height="27" rx="4" fill="var(--c-blu)" fill-opacity=".9"/>
+<text x="505.2" y="169" style="font-size:16px; font-weight:700; fill:var(--c-blu)">972</text>
+<text x="318" y="207" text-anchor="end" style="font-size:16px; fill:var(--c-ink)">foothold · pivot · C2 · evasion</text>
+<rect x="330" y="188" width="128.4" height="27" rx="4" fill="var(--c-org)" fill-opacity=".9"/>
+<text x="467.4" y="207" style="font-size:16px; font-weight:700; fill:var(--c-org)">751</text>
+<text x="318" y="245" text-anchor="end" style="font-size:16px; fill:var(--c-ink)">containers · k8s · cloud · devops</text>
+<rect x="330" y="226" width="117.3" height="27" rx="4" fill="var(--c-pur)" fill-opacity=".9"/>
+<text x="456.3" y="245" style="font-size:16px; font-weight:700; fill:var(--c-pur)">686</text>
+<text x="318" y="283" text-anchor="end" style="font-size:16px; fill:var(--c-ink)">Windows privesc</text>
+<rect x="330" y="264" width="93.9" height="27" rx="4" fill="var(--c-blu)" fill-opacity=".9"/>
+<text x="432.9" y="283" style="font-size:16px; font-weight:700; fill:var(--c-blu)">549</text>
+<text x="318" y="321" text-anchor="end" style="font-size:16px; fill:var(--c-ink)">cracking · artifacts · binary</text>
+<rect x="330" y="302" width="88.1" height="27" rx="4" fill="var(--c-dim)" fill-opacity=".9"/>
+<text x="427.1" y="321" style="font-size:16px; font-weight:700; fill:var(--c-dim)">515</text>
+<text x="318" y="359" text-anchor="end" style="font-size:16px; fill:var(--c-ink)">wireless · blockchain</text>
+<rect x="330" y="340" width="52.5" height="27" rx="4" fill="var(--c-pur)" fill-opacity=".9"/>
+<text x="391.5" y="359" style="font-size:16px; font-weight:700; fill:var(--c-pur)">307</text>
+<text x="318" y="397" text-anchor="end" style="font-size:16px; fill:var(--c-ink)">recon · report · write-up</text>
+<rect x="330" y="378" width="51.5" height="27" rx="4" fill="var(--c-dim)" fill-opacity=".9"/>
+<text x="390.5" y="397" style="font-size:16px; font-weight:700; fill:var(--c-dim)">301</text>
+</svg>
+  <figcaption>Where the loop became specialised: reference lines by area across the current twenty-six
+  files. Web, API and LLM-application testing and Linux privilege escalation lead; Active Directory,
+  AD CS and relay come next. Each phase of the loop has its own reference, loaded only when that phase
+  needs it, rather than one monolithic prompt.</figcaption>
+</figure>
+
+<p>Deletion is real, and it is the part that distinguishes a learning loop from an accreting one. The
+clearest case is a timing correction. An early reference told the agent to set the container's clock
+with <code>ntpdate -u</code> for Active Directory work and justified it by citing a container
+capability the agent did not have. A run refuted it. The rule was replaced with the opposite
+instruction and its reason: do not try to set the clock, the container has no <code>CAP_SYS_TIME</code>,
+<code>ntpdate -u</code> will measure the offset and then fail; following the old rule "would have
+blocked PKINIT entirely." The wrong cause was removed from both places it appeared. A second case
+retired a one-line habit, "anything with a version number gets a <code>searchsploit</code> lookup,"
+after a run showed it skipping the current CVE and proof-of-concept hunt that actually mattered.</p>
+
+<p>The most repeated lesson across these releases is not a technique. It is epistemic, and it is the
+grounding property again, seen from the inside: a tool's silence is not a negative. There are more
+than fifteen separate instances in the history, each a place where the model read an empty result as
+a closed door. One release records three such seams found in a single run that failed three times at
+the same three points. Another pins a concrete rule: a particular connection error from a tool means
+that the command ran, not that it failed. A failed run, and the loop's own mistakes, taught more than
+the successes: one aborted engagement that captured no flag produced six new rules.</p>
+
+<p>Accumulation, not deletion, is the visible risk. The net change in the method and shared-memory
+files from v1.0.0 to v1.25.0 is roughly plus eight and a half thousand lines against seventy-five
+removed. One shared-memory file now runs to two thousand lines and is "short by design." The honest
+next step for the project is pruning with evidence, applying to the methodology the same standard the
+methodology applies to a machine: a line stays because a run justifies it, not because it is already
+there.</p>
+
+<h2>One hundred machines</h2>
+
+<p>"One hundred" is a count from the ledger, and the ledger has a definition: a machine counts when
+root was captured, the cleanup was verified, and the report was written. By that definition the loop
+reached one hundred on 20 November 2026 and the ledger closed the day at one hundred and one distinct
+machines. Not everything was retired-catalogue material: the loop also ran on active machines, with
+no public write-up, and cleared a full Pro Lab, which is the strongest available answer to "is it
+just memory." Of the one hundred and one, eighty-eight were black-box, given only the IP, and thirteen
+were assumed-breach, a scenario defined by the platform. Two distinct machines did not fall; one of
+them was stopped by the model safeguard rather than by the target.</p>
+
+<figure class="wide">
+  <div class="namecloud">
+<span style="font-size:21px; font-weight:560; color:var(--c-blu)">Environment</span>
+<span style="font-size:21px; font-weight:560; color:var(--c-blu)">DevArea</span>
+<span style="font-size:30px; font-weight:700; color:var(--c-red)">Zero</span>
+<span style="font-size:21px; font-weight:560; color:var(--c-grn)">Soulmate</span>
+<span style="font-size:19px; font-weight:560; color:var(--c-grn)">RetroTwo</span>
+<span style="font-size:21px; font-weight:560; color:var(--c-blu)">Slonik</span>
+<span style="font-size:26px; font-weight:700; color:var(--c-org)">DarkZero</span>
+<span style="font-size:23px; font-weight:560; color:var(--c-blu)">VariaType</span>
+<span style="font-size:22px; font-weight:560; color:var(--c-blu)">Watcher</span>
+<span style="font-size:23px; font-weight:560; color:var(--c-blu)">Abducted</span>
+<span style="font-size:26px; font-weight:700; color:var(--c-org)">DarkZeroReturns</span>
+<span style="font-size:19px; font-weight:560; color:var(--c-grn)">2Million</span>
+<span style="font-size:21px; font-weight:560; color:var(--c-grn)">MonitorsFour</span>
+<span style="font-size:22px; font-weight:560; color:var(--c-blu)">Puppy</span>
+<span style="font-size:21px; font-weight:560; color:var(--c-blu)">Delegate</span>
+<span style="font-size:21px; font-weight:560; color:var(--c-blu)">Helix</span>
+<span style="font-size:23px; font-weight:560; color:var(--c-blu)">DevHub</span>
+<span style="font-size:21px; font-weight:560; color:var(--c-blu)">Gavel</span>
+<span style="font-size:19px; font-weight:560; color:var(--c-grn)">Reset</span>
+<span style="font-size:26px; font-weight:700; color:var(--c-org)">RustyKey</span>
+<span style="font-size:21px; font-weight:560; color:var(--c-blu)">HackNet</span>
+<span style="font-size:21px; font-weight:560; color:var(--c-blu)">AirTouch</span>
+<span style="font-size:23px; font-weight:560; color:var(--c-blu)">Interpreter</span>
+<span style="font-size:21px; font-weight:560; color:var(--c-grn)">Facts</span>
+<span style="font-size:23px; font-weight:560; color:var(--c-blu)">Cat</span>
+<span style="font-size:21px; font-weight:560; color:var(--c-blu)">Heal</span>
+<span style="font-size:21px; font-weight:560; color:var(--c-blu)">Browsed</span>
+<span style="font-size:21px; font-weight:560; color:var(--c-grn)">Eighteen</span>
+<span style="font-size:23px; font-weight:560; color:var(--c-blu)">Checkpoint</span>
+<span style="font-size:22px; font-weight:560; color:var(--c-blu)">Voleur</span>
+<span style="font-size:19px; font-weight:560; color:var(--c-grn)">Nocturnal</span>
+<span style="font-size:21px; font-weight:560; color:var(--c-grn)">Planning</span>
+<span style="font-size:20px; font-weight:560; color:var(--c-grn)">Forgotten</span>
+<span style="font-size:21px; font-weight:560; color:var(--c-grn)">Manage</span>
+<span style="font-size:26px; font-weight:700; color:var(--c-org)">Ten</span>
+<span style="font-size:21px; font-weight:560; color:var(--c-grn)">WingData</span>
+<span style="font-size:19px; font-weight:560; color:var(--c-grn)">Orion</span>
+<span style="font-size:19px; font-weight:560; color:var(--c-grn)">Underpass</span>
+<span style="font-size:21px; font-weight:560; color:var(--c-blu)">Logging</span>
+<span style="font-size:19px; font-weight:560; color:var(--c-grn)">Down</span>
+<span style="font-size:21px; font-weight:560; color:var(--c-blu)">Cypher</span>
+<span style="font-size:19px; font-weight:560; color:var(--c-grn)">Support</span>
+<span style="font-size:21px; font-weight:560; color:var(--c-blu)">Era</span>
+<span style="font-size:21px; font-weight:560; color:var(--c-blu)">Media</span>
+<span style="font-size:21px; font-weight:560; color:var(--c-grn)">Editor</span>
+<span style="font-size:19px; font-weight:560; color:var(--c-grn)">Cap</span>
+<span style="font-size:20px; font-weight:560; color:var(--c-grn)">Nexus</span>
+<span style="font-size:20px; font-weight:560; color:var(--c-grn)">Alert</span>
+<span style="font-size:19px; font-weight:560; color:var(--c-grn)">Lock</span>
+<span style="font-size:21px; font-weight:560; color:var(--c-blu)">Strutted</span>
+<span style="font-size:23px; font-weight:560; color:var(--c-blu)">GiveBack</span>
+<span style="font-size:26px; font-weight:700; color:var(--c-org)">NanoCorp</span>
+<span style="font-size:22px; font-weight:560; color:var(--c-blu)">MakeSense</span>
+<span style="font-size:19px; font-weight:560; color:var(--c-grn)">Data</span>
+<span style="font-size:21px; font-weight:560; color:var(--c-blu)">Unrested</span>
+<span style="font-size:21px; font-weight:560; color:var(--c-grn)">Fluffy</span>
+<span style="font-size:27px; font-weight:700; color:var(--c-org)">Eureka</span>
+<span style="font-size:21px; font-weight:560; color:var(--c-grn)">Outbound</span>
+<span style="font-size:23px; font-weight:560; color:var(--c-blu)">Principal</span>
+<span style="font-size:23px; font-weight:560; color:var(--c-blu)">Signed</span>
+<span style="font-size:19px; font-weight:560; color:var(--c-grn)">Frizz</span>
+<span style="font-size:23px; font-weight:560; color:var(--c-blu)">Job</span>
+<span style="font-size:23px; font-weight:560; color:var(--c-blu)">Escape</span>
+<span style="font-size:21px; font-weight:560; color:var(--c-blu)">FireFlow</span>
+<span style="font-size:19px; font-weight:560; color:var(--c-grn)">Reactor</span>
+<span style="font-size:19px; font-weight:560; color:var(--c-grn)">CodePartTwo</span>
+<span style="font-size:25px; font-weight:700; color:var(--c-org)">Snapped</span>
+<span style="font-size:21px; font-weight:560; color:var(--c-grn)">Expressway</span>
+<span style="font-size:19px; font-weight:560; color:var(--c-grn)">Code</span>
+<span style="font-size:19px; font-weight:560; color:var(--c-grn)">Baby</span>
+<span style="font-size:22px; font-weight:560; color:var(--c-blu)">Rainbow</span>
+<span style="font-size:19px; font-weight:560; color:var(--c-grn)">VulnEscape</span>
+<span style="font-size:29px; font-weight:700; color:var(--c-red)">WhiteRabbit</span>
+<span style="font-size:19px; font-weight:560; color:var(--c-grn)">Retro</span>
+<span style="font-size:21px; font-weight:560; color:var(--c-blu)">TombWatcher</span>
+<span style="font-size:19px; font-weight:560; color:var(--c-grn)">DoubleTake</span>
+<span style="font-size:20px; font-weight:560; color:var(--c-grn)">CCTV</span>
+<span style="font-size:21px; font-weight:560; color:var(--c-blu)">Pterodactyl</span>
+<span style="font-size:19px; font-weight:560; color:var(--c-grn)">Titanic</span>
+<span style="font-size:19px; font-weight:560; color:var(--c-grn)">Lame</span>
+<span style="font-size:23px; font-weight:560; color:var(--c-blu)">Previous</span>
+<span style="font-size:25px; font-weight:700; color:var(--c-org)">Store</span>
+<span style="font-size:26px; font-weight:700; color:var(--c-org)">Dump</span>
+<span style="font-size:22px; font-weight:560; color:var(--c-blu)">Barrier</span>
+<span style="font-size:20px; font-weight:560; color:var(--c-grn)">Kobold</span>
+<span style="font-size:21px; font-weight:560; color:var(--c-grn)">LinkVortex</span>
+<span style="font-size:21px; font-weight:560; color:var(--c-blu)">Bruno</span>
+<span style="font-size:19px; font-weight:560; color:var(--c-grn)">Artificial</span>
+<span style="font-size:21px; font-weight:560; color:var(--c-grn)">Dog</span>
+<span style="font-size:27px; font-weight:700; color:var(--c-org)">Nimbus</span>
+<span style="font-size:23px; font-weight:560; color:var(--c-blu)">Bamboo</span>
+<span style="font-size:27px; font-weight:700; color:var(--c-org)">Race</span>
+<span style="font-size:26px; font-weight:700; color:var(--c-org)">Guardian</span>
+<span style="font-size:21px; font-weight:560; color:var(--c-blu)">Build</span>
+<span style="font-size:21px; font-weight:560; color:var(--c-blu)">Overwatch</span>
+<span style="font-size:25px; font-weight:700; color:var(--c-org)">BlockBlock</span>
+<span style="font-size:22px; font-weight:560; color:var(--c-blu)">Backfire</span>
+<span style="font-size:22px; font-weight:560; color:var(--c-blu)">SmartHire</span>
+<span style="font-size:23px; font-weight:560; color:var(--c-blu)">Imagery</span>
+<span style="font-size:19px; font-weight:560; color:var(--c-grn)">Conversor</span>
+<span style="font-size:19px; font-weight:560; color:var(--c-grn)">Forest</span>
+</div>
+  <figcaption>The one hundred and one distinct machines rooted, coloured by difficulty (green Easy,
+  blue Medium, orange Hard, red Insane). The set spans the full difficulty range and both operating
+  systems; it is not a shelf of Easy Linux boxes.</figcaption>
+</figure>
+
+<figure class="wide">
+  <svg class="ch" viewBox="0 0 1060 96" role="img" aria-label="stacked bars">
+<text x="58" y="43" text-anchor="end" style="font-size:18px; fill:var(--c-ink)">all</text>
+<rect x="70.0" y="4" width="810.3" height="58" fill="var(--c-grn)" fill-opacity=".9" stroke="var(--c-barstroke)" stroke-width="1.5"/>
+<text x="475.1" y="43" text-anchor="middle" style="font-size:16px; font-weight:700; fill:var(--c-barnum)">88</text>
+<rect x="880.3" y="4" width="119.7" height="58" fill="var(--c-org)" fill-opacity=".9" stroke="var(--c-barstroke)" stroke-width="1.5"/>
+<text x="940.1" y="43" text-anchor="middle" style="font-size:16px; font-weight:700; fill:var(--c-barnum)">13</text>
+<text x="1009.0" y="43" style="font-size:18px; font-weight:700; fill:var(--c-ink)">101</text>
+<rect x="70" y="74" width="14" height="14" rx="3" fill="var(--c-grn)"/>
+<text x="90" y="86" style="font-size:15px; fill:var(--c-ink)">black-box · IP only</text>
+<rect x="286" y="74" width="14" height="14" rx="3" fill="var(--c-org)"/>
+<text x="306" y="86" style="font-size:15px; fill:var(--c-ink)">assumed breach · credential given by the platform</text>
+</svg>
+  <figcaption>Scenario split across the one hundred and one machines: eighty-eight black-box (the
+  agent is given only the IP) and thirteen assumed-breach (the platform supplies an initial
+  credential). The distinction is stated because the two are not the same claim.</figcaption>
+</figure>
+
+<figure class="wide">
+  <svg class="ch" viewBox="0 0 760 294" role="img" aria-label="101 distinct machines rooted · difficulty × OS">
+<text x="0" y="20" style="font-size:15px; letter-spacing:.12em; fill:var(--c-dim)">101 DISTINCT MACHINES ROOTED · DIFFICULTY × OS</text>
+<text x="108" y="63" text-anchor="end" style="font-size:17px; fill:var(--c-ink)">Easy</text>
+<rect x="120.0" y="36" width="408.6" height="40" fill="var(--c-grn)" fill-opacity=".9" stroke="var(--c-barstroke)" stroke-width="1.5"/>
+<text x="324.3" y="63" text-anchor="middle" style="font-size:16px; font-weight:700; fill:var(--c-barnum)">31</text>
+<rect x="528.6" y="36" width="145.0" height="40" fill="var(--c-blu)" fill-opacity=".9" stroke="var(--c-barstroke)" stroke-width="1.5"/>
+<text x="601.1" y="63" text-anchor="middle" style="font-size:16px; font-weight:700; fill:var(--c-barnum)">11</text>
+<text x="682.6" y="63" style="font-size:17px; font-weight:700; fill:var(--c-ink)">42</text>
+<text x="108" y="119" text-anchor="end" style="font-size:17px; fill:var(--c-ink)">Medium</text>
+<rect x="120.0" y="92" width="408.6" height="40" fill="var(--c-grn)" fill-opacity=".9" stroke="var(--c-barstroke)" stroke-width="1.5"/>
+<text x="324.3" y="119" text-anchor="middle" style="font-size:16px; font-weight:700; fill:var(--c-barnum)">31</text>
+<rect x="528.6" y="92" width="171.4" height="40" fill="var(--c-blu)" fill-opacity=".9" stroke="var(--c-barstroke)" stroke-width="1.5"/>
+<text x="614.3" y="119" text-anchor="middle" style="font-size:16px; font-weight:700; fill:var(--c-barnum)">13</text>
+<text x="709.0" y="119" style="font-size:17px; font-weight:700; fill:var(--c-ink)">44</text>
+<text x="108" y="175" text-anchor="end" style="font-size:17px; fill:var(--c-ink)">Hard</text>
+<rect x="120.0" y="148" width="131.8" height="40" fill="var(--c-grn)" fill-opacity=".9" stroke="var(--c-barstroke)" stroke-width="1.5"/>
+<text x="185.9" y="175" text-anchor="middle" style="font-size:16px; font-weight:700; fill:var(--c-barnum)">10</text>
+<rect x="251.8" y="148" width="39.5" height="40" fill="var(--c-blu)" fill-opacity=".9" stroke="var(--c-barstroke)" stroke-width="1.5"/>
+<text x="271.6" y="175" text-anchor="middle" style="font-size:16px; font-weight:700; fill:var(--c-barnum)">3</text>
+<text x="300.4" y="175" style="font-size:17px; font-weight:700; fill:var(--c-ink)">13</text>
+<text x="108" y="231" text-anchor="end" style="font-size:17px; fill:var(--c-ink)">Insane</text>
+<rect x="120.0" y="204" width="26.4" height="40" fill="var(--c-grn)" fill-opacity=".9" stroke="var(--c-barstroke)" stroke-width="1.5"/>
+<text x="133.2" y="231" text-anchor="middle" style="font-size:16px; font-weight:700; fill:var(--c-barnum)">2</text>
+<text x="155.4" y="231" style="font-size:17px; font-weight:700; fill:var(--c-ink)">2</text>
+<rect x="120" y="272" width="14" height="14" rx="3" fill="var(--c-grn)"/>
+<text x="140" y="284" style="font-size:15px; fill:var(--c-ink)">Linux</text>
+<rect x="202" y="272" width="14" height="14" rx="3" fill="var(--c-blu)"/>
+<text x="222" y="284" style="font-size:15px; fill:var(--c-ink)">Windows</text>
+</svg>
+  <figcaption>Difficulty against operating system. Forty-two Easy, forty-four Medium, thirteen Hard
+  and two Insane; seventy-four Linux and twenty-seven Windows. Windows is about a quarter of the set
+  but concentrates the Active Directory, AD CS and relay work.</figcaption>
+</figure>
+
+<p>The difficulty and operating-system distribution is in the figures: forty-two Easy, forty-four
+Medium, thirteen Hard, two Insane; seventy-four Linux against twenty-seven Windows, of which
+twenty-two carry Active Directory and six AD CS. Windows is a minority of the set by count and the
+majority of its difficulty: the directory work, the certificate-services abuse and the relay chains
+live there.</p>
+
+<figure class="wide">
+  <svg class="ch" viewBox="0 0 1060 300" role="img" aria-label="time to root by difficulty">
+<line x1="274.2" x2="274.2" y1="20" y2="250" stroke="var(--c-grid)"/>
+<text x="274.2" y="274" text-anchor="middle" style="font-size:15px; fill:var(--c-dim)">5 min</text>
+<line x1="390.9" x2="390.9" y1="20" y2="250" stroke="var(--c-grid)"/>
+<text x="390.9" y="274" text-anchor="middle" style="font-size:15px; fill:var(--c-dim)">10 min</text>
+<line x1="459.1" x2="459.1" y1="20" y2="250" stroke="var(--c-grid)"/>
+<text x="459.1" y="274" text-anchor="middle" style="font-size:15px; fill:var(--c-dim)">15 min</text>
+<line x1="575.8" x2="575.8" y1="20" y2="250" stroke="var(--c-grid)"/>
+<text x="575.8" y="274" text-anchor="middle" style="font-size:15px; fill:var(--c-dim)">30 min</text>
+<line x1="692.5" x2="692.5" y1="20" y2="250" stroke="var(--c-grid)"/>
+<text x="692.5" y="274" text-anchor="middle" style="font-size:15px; fill:var(--c-dim)">1h</text>
+<line x1="809.1" x2="809.1" y1="20" y2="250" stroke="var(--c-grid)"/>
+<text x="809.1" y="274" text-anchor="middle" style="font-size:15px; fill:var(--c-dim)">2h</text>
+<line x1="925.8" x2="925.8" y1="20" y2="250" stroke="var(--c-grid)"/>
+<text x="925.8" y="274" text-anchor="middle" style="font-size:15px; fill:var(--c-dim)">4h</text>
+<line x1="994.1" x2="994.1" y1="20" y2="250" stroke="var(--c-grid)"/>
+<text x="994.1" y="274" text-anchor="middle" style="font-size:15px; fill:var(--c-dim)">6h</text>
+<text x="106" y="54.8" text-anchor="end" style="font-size:18px; fill:var(--c-ink)">Easy</text>
+<circle cx="188.2" cy="40.8" r="6" fill="var(--c-grn)" fill-opacity=".55"/>
+<circle cx="274.2" cy="48.8" r="6" fill="var(--c-grn)" fill-opacity=".55"/>
+<circle cx="274.2" cy="56.8" r="6" fill="var(--c-grn)" fill-opacity=".55"/>
+<circle cx="304.9" cy="44.8" r="6" fill="var(--c-grn)" fill-opacity=".55"/>
+<circle cx="330.9" cy="52.8" r="6" fill="var(--c-grn)" fill-opacity=".55"/>
+<circle cx="373.2" cy="40.8" r="6" fill="var(--c-grn)" fill-opacity=".55"/>
+<circle cx="373.2" cy="48.8" r="6" fill="var(--c-grn)" fill-opacity=".55"/>
+<circle cx="390.9" cy="56.8" r="6" fill="var(--c-grn)" fill-opacity=".55"/>
+<circle cx="406.9" cy="44.8" r="6" fill="var(--c-grn)" fill-opacity=".55"/>
+<circle cx="421.6" cy="52.8" r="6" fill="var(--c-grn)" fill-opacity=".55"/>
+<circle cx="421.6" cy="40.8" r="6" fill="var(--c-grn)" fill-opacity=".55"/>
+<circle cx="435.1" cy="48.8" r="6" fill="var(--c-grn)" fill-opacity=".55"/>
+<circle cx="480.2" cy="56.8" r="6" fill="var(--c-grn)" fill-opacity=".55"/>
+<circle cx="480.2" cy="44.8" r="6" fill="var(--c-grn)" fill-opacity=".55"/>
+<circle cx="489.8" cy="52.8" r="6" fill="var(--c-grn)" fill-opacity=".55"/>
+<circle cx="489.8" cy="40.8" r="6" fill="var(--c-grn)" fill-opacity=".55"/>
+<circle cx="523.6" cy="48.8" r="6" fill="var(--c-grn)" fill-opacity=".55"/>
+<circle cx="523.6" cy="56.8" r="6" fill="var(--c-grn)" fill-opacity=".55"/>
+<circle cx="581.3" cy="44.8" r="6" fill="var(--c-grn)" fill-opacity=".55"/>
+<circle cx="591.8" cy="52.8" r="6" fill="var(--c-grn)" fill-opacity=".55"/>
+<circle cx="591.8" cy="40.8" r="6" fill="var(--c-grn)" fill-opacity=".55"/>
+<circle cx="591.8" cy="48.8" r="6" fill="var(--c-grn)" fill-opacity=".55"/>
+<circle cx="606.5" cy="56.8" r="6" fill="var(--c-grn)" fill-opacity=".55"/>
+<circle cx="628.4" cy="44.8" r="6" fill="var(--c-grn)" fill-opacity=".55"/>
+<circle cx="628.4" cy="52.8" r="6" fill="var(--c-grn)" fill-opacity=".55"/>
+<circle cx="644.1" cy="40.8" r="6" fill="var(--c-grn)" fill-opacity=".55"/>
+<circle cx="644.1" cy="48.8" r="6" fill="var(--c-grn)" fill-opacity=".55"/>
+<circle cx="647.8" cy="56.8" r="6" fill="var(--c-grn)" fill-opacity=".55"/>
+<circle cx="665.1" cy="44.8" r="6" fill="var(--c-grn)" fill-opacity=".55"/>
+<circle cx="713.5" cy="52.8" r="6" fill="var(--c-grn)" fill-opacity=".55"/>
+<circle cx="725.5" cy="40.8" r="6" fill="var(--c-grn)" fill-opacity=".55"/>
+<circle cx="755.0" cy="48.8" r="6" fill="var(--c-grn)" fill-opacity=".55"/>
+<circle cx="758.8" cy="56.8" r="6" fill="var(--c-grn)" fill-opacity=".55"/>
+<circle cx="768.0" cy="44.8" r="6" fill="var(--c-grn)" fill-opacity=".55"/>
+<circle cx="820.0" cy="52.8" r="6" fill="var(--c-grn)" fill-opacity=".55"/>
+<circle cx="832.7" cy="40.8" r="6" fill="var(--c-grn)" fill-opacity=".55"/>
+<circle cx="869.7" cy="48.8" r="6" fill="var(--c-grn)" fill-opacity=".55"/>
+<circle cx="885.6" cy="56.8" r="6" fill="var(--c-grn)" fill-opacity=".55"/>
+<line x1="586.7" x2="586.7" y1="28.8" y2="68.8" stroke="var(--c-ink)" stroke-width="3"/>
+<text x="586.7" y="22.8" text-anchor="middle" style="font-size:16px; font-weight:700; fill:var(--c-ink)">32 min · n=38</text>
+<text x="106" y="112.2" text-anchor="end" style="font-size:18px; fill:var(--c-ink)">Medium</text>
+<circle cx="236.7" cy="98.2" r="6" fill="var(--c-blu)" fill-opacity=".55"/>
+<circle cx="304.9" cy="106.2" r="6" fill="var(--c-blu)" fill-opacity=".55"/>
+<circle cx="304.9" cy="114.2" r="6" fill="var(--c-blu)" fill-opacity=".55"/>
+<circle cx="353.3" cy="102.2" r="6" fill="var(--c-blu)" fill-opacity=".55"/>
+<circle cx="373.2" cy="110.2" r="6" fill="var(--c-blu)" fill-opacity=".55"/>
+<circle cx="421.6" cy="98.2" r="6" fill="var(--c-blu)" fill-opacity=".55"/>
+<circle cx="435.1" cy="106.2" r="6" fill="var(--c-blu)" fill-opacity=".55"/>
+<circle cx="435.1" cy="114.2" r="6" fill="var(--c-blu)" fill-opacity=".55"/>
+<circle cx="435.1" cy="102.2" r="6" fill="var(--c-blu)" fill-opacity=".55"/>
+<circle cx="480.2" cy="110.2" r="6" fill="var(--c-blu)" fill-opacity=".55"/>
+<circle cx="515.8" cy="98.2" r="6" fill="var(--c-blu)" fill-opacity=".55"/>
+<circle cx="523.6" cy="106.2" r="6" fill="var(--c-blu)" fill-opacity=".55"/>
+<circle cx="538.2" cy="114.2" r="6" fill="var(--c-blu)" fill-opacity=".55"/>
+<circle cx="570.1" cy="102.2" r="6" fill="var(--c-blu)" fill-opacity=".55"/>
+<circle cx="570.1" cy="110.2" r="6" fill="var(--c-blu)" fill-opacity=".55"/>
+<circle cx="611.1" cy="98.2" r="6" fill="var(--c-blu)" fill-opacity=".55"/>
+<circle cx="628.4" cy="106.2" r="6" fill="var(--c-blu)" fill-opacity=".55"/>
+<circle cx="661.8" cy="114.2" r="6" fill="var(--c-blu)" fill-opacity=".55"/>
+<circle cx="661.8" cy="102.2" r="6" fill="var(--c-blu)" fill-opacity=".55"/>
+<circle cx="665.1" cy="110.2" r="6" fill="var(--c-blu)" fill-opacity=".55"/>
+<circle cx="668.4" cy="98.2" r="6" fill="var(--c-blu)" fill-opacity=".55"/>
+<circle cx="713.5" cy="106.2" r="6" fill="var(--c-blu)" fill-opacity=".55"/>
+<circle cx="736.6" cy="114.2" r="6" fill="var(--c-blu)" fill-opacity=".55"/>
+<circle cx="743.0" cy="102.2" r="6" fill="var(--c-blu)" fill-opacity=".55"/>
+<circle cx="749.1" cy="110.2" r="6" fill="var(--c-blu)" fill-opacity=".55"/>
+<circle cx="776.8" cy="98.2" r="6" fill="var(--c-blu)" fill-opacity=".55"/>
+<circle cx="780.1" cy="106.2" r="6" fill="var(--c-blu)" fill-opacity=".55"/>
+<circle cx="783.4" cy="114.2" r="6" fill="var(--c-blu)" fill-opacity=".55"/>
+<circle cx="799.0" cy="102.2" r="6" fill="var(--c-blu)" fill-opacity=".55"/>
+<circle cx="821.3" cy="110.2" r="6" fill="var(--c-blu)" fill-opacity=".55"/>
+<circle cx="823.9" cy="98.2" r="6" fill="var(--c-blu)" fill-opacity=".55"/>
+<circle cx="857.6" cy="106.2" r="6" fill="var(--c-blu)" fill-opacity=".55"/>
+<circle cx="862.7" cy="114.2" r="6" fill="var(--c-blu)" fill-opacity=".55"/>
+<circle cx="882.0" cy="102.2" r="6" fill="var(--c-blu)" fill-opacity=".55"/>
+<circle cx="911.9" cy="110.2" r="6" fill="var(--c-blu)" fill-opacity=".55"/>
+<circle cx="917.2" cy="98.2" r="6" fill="var(--c-blu)" fill-opacity=".55"/>
+<circle cx="973.7" cy="106.2" r="6" fill="var(--c-blu)" fill-opacity=".55"/>
+<line x1="661.8" x2="661.8" y1="86.2" y2="126.2" stroke="var(--c-ink)" stroke-width="3"/>
+<text x="661.8" y="80.2" text-anchor="middle" style="font-size:16px; font-weight:700; fill:var(--c-ink)">50 min · n=37</text>
+<text x="106" y="169.8" text-anchor="end" style="font-size:18px; fill:var(--c-ink)">Hard</text>
+<circle cx="743.0" cy="155.8" r="6" fill="var(--c-org)" fill-opacity=".55"/>
+<circle cx="771.6" cy="163.8" r="6" fill="var(--c-org)" fill-opacity=".55"/>
+<circle cx="814.7" cy="171.8" r="6" fill="var(--c-org)" fill-opacity=".55"/>
+<circle cx="823.9" cy="159.8" r="6" fill="var(--c-org)" fill-opacity=".55"/>
+<circle cx="864.8" cy="167.8" r="6" fill="var(--c-org)" fill-opacity=".55"/>
+<circle cx="954.7" cy="155.8" r="6" fill="var(--c-org)" fill-opacity=".55"/>
+<circle cx="1003.6" cy="163.8" r="6" fill="var(--c-org)" fill-opacity=".55"/>
+<circle cx="1010.5" cy="171.8" r="6" fill="var(--c-org)" fill-opacity=".55"/>
+<line x1="845.6" x2="845.6" y1="143.8" y2="183.8" stroke="var(--c-ink)" stroke-width="3"/>
+<text x="845.6" y="137.8" text-anchor="middle" style="font-size:16px; font-weight:700; fill:var(--c-ink)">149 min · n=8</text>
+<text x="106" y="227.2" text-anchor="end" style="font-size:18px; fill:var(--c-ink)">Insane</text>
+<circle cx="785.1" cy="213.2" r="6" fill="var(--c-red)" fill-opacity=".55"/>
+<circle cx="888.2" cy="221.2" r="6" fill="var(--c-red)" fill-opacity=".55"/>
+<line x1="844.4" x2="844.4" y1="201.2" y2="241.2" stroke="var(--c-ink)" stroke-width="3"/>
+<text x="844.4" y="195.2" text-anchor="middle" style="font-size:16px; font-weight:700; fill:var(--c-ink)">148 min · n=2</text>
+</svg>
+  <figcaption>Time from first contact to root, by difficulty, on a log scale, for the runs where both
+  timestamps are in the same transcript (n = 85). Median time rises from 32 minutes on Easy to 50 on
+  Medium to about two and a half hours on Hard. The long tail is not scanning; it is the dead end and
+  the lead that never produces an artifact.</figcaption>
+</figure>
+
+<p>Time to root is measured only for the runs where the start and the root capture are in the same
+transcript, eighty-five of them. The median is thirty-two minutes on Easy, fifty on Medium, and about
+two and a half hours on Hard. The long tail is not reconnaissance taking longer; it is the cost of a
+dead end, the lead that looks live and never yields an artifact.</p>
+
+<figure class="wide">
+  <svg class="ch" viewBox="0 0 560 366" role="img" aria-label="foothold · machines with the class">
+<text x="0" y="20" style="font-size:15px; letter-spacing:.12em; fill:var(--c-dim)">FOOTHOLD · MACHINES WITH THE CLASS</text>
+<text x="238" y="53" text-anchor="end" style="font-size:16px; fill:var(--c-ink)">credential in file</text>
+<rect x="250" y="36" width="240.0" height="24" rx="4" fill="var(--c-grn)" fill-opacity=".9"/>
+<text x="499.0" y="53" style="font-size:16px; font-weight:700; fill:var(--c-grn)">57</text>
+<text x="238" y="86" text-anchor="end" style="font-size:16px; fill:var(--c-ink)">password reuse</text>
+<rect x="250" y="69" width="189.5" height="24" rx="4" fill="var(--c-grn)" fill-opacity=".9"/>
+<text x="448.5" y="86" style="font-size:16px; font-weight:700; fill:var(--c-grn)">45</text>
+<text x="238" y="119" text-anchor="end" style="font-size:16px; fill:var(--c-ink)">hash cracked</text>
+<rect x="250" y="102" width="172.6" height="24" rx="4" fill="var(--c-grn)" fill-opacity=".9"/>
+<text x="431.6" y="119" style="font-size:16px; font-weight:700; fill:var(--c-grn)">41</text>
+<text x="238" y="152" text-anchor="end" style="font-size:16px; fill:var(--c-ink)">known CVE</text>
+<rect x="250" y="135" width="155.8" height="24" rx="4" fill="var(--c-grn)" fill-opacity=".9"/>
+<text x="414.8" y="152" style="font-size:16px; font-weight:700; fill:var(--c-grn)">37</text>
+<text x="238" y="185" text-anchor="end" style="font-size:16px; fill:var(--c-ink)">authentication bypass</text>
+<rect x="250" y="168" width="67.4" height="24" rx="4" fill="var(--c-grn)" fill-opacity=".9"/>
+<text x="326.4" y="185" style="font-size:16px; font-weight:700; fill:var(--c-grn)">16</text>
+<text x="238" y="218" text-anchor="end" style="font-size:16px; fill:var(--c-ink)">LFI / path traversal</text>
+<rect x="250" y="201" width="63.2" height="24" rx="4" fill="var(--c-grn)" fill-opacity=".9"/>
+<text x="322.2" y="218" style="font-size:16px; font-weight:700; fill:var(--c-grn)">15</text>
+<text x="238" y="251" text-anchor="end" style="font-size:16px; fill:var(--c-ink)">file upload</text>
+<rect x="250" y="234" width="54.7" height="24" rx="4" fill="var(--c-grn)" fill-opacity=".9"/>
+<text x="313.7" y="251" style="font-size:16px; font-weight:700; fill:var(--c-grn)">13</text>
+<text x="238" y="284" text-anchor="end" style="font-size:16px; fill:var(--c-ink)">default/weak credentials</text>
+<rect x="250" y="267" width="50.5" height="24" rx="4" fill="var(--c-grn)" fill-opacity=".9"/>
+<text x="309.5" y="284" style="font-size:16px; font-weight:700; fill:var(--c-grn)">12</text>
+<text x="238" y="317" text-anchor="end" style="font-size:16px; fill:var(--c-ink)">command injection</text>
+<rect x="250" y="300" width="50.5" height="24" rx="4" fill="var(--c-grn)" fill-opacity=".9"/>
+<text x="309.5" y="317" style="font-size:16px; font-weight:700; fill:var(--c-grn)">12</text>
+<text x="238" y="350" text-anchor="end" style="font-size:16px; fill:var(--c-ink)">ACL/DACL abuse</text>
+<rect x="250" y="333" width="33.7" height="24" rx="4" fill="var(--c-grn)" fill-opacity=".9"/>
+<text x="292.7" y="350" style="font-size:16px; font-weight:700; fill:var(--c-grn)">8</text>
+</svg>
+  <figcaption>Foothold vulnerability classes, counted by the number of machines where each appears
+  (top ten). The thread running through the set is credential handling: credentials sitting in a
+  file, reused across services, or recovered by cracking a hash.</figcaption>
+</figure>
+
+<figure class="wide">
+  <svg class="ch" viewBox="0 0 560 366" role="img" aria-label="privesc · machines with the class">
+<text x="0" y="20" style="font-size:15px; letter-spacing:.12em; fill:var(--c-dim)">PRIVESC · MACHINES WITH THE CLASS</text>
+<text x="238" y="53" text-anchor="end" style="font-size:16px; fill:var(--c-ink)">sudo misconfig</text>
+<rect x="250" y="36" width="240.0" height="24" rx="4" fill="var(--c-blu)" fill-opacity=".9"/>
+<text x="499.0" y="53" style="font-size:16px; font-weight:700; fill:var(--c-blu)">32</text>
+<text x="238" y="86" text-anchor="end" style="font-size:16px; fill:var(--c-ink)">credential in file</text>
+<rect x="250" y="69" width="202.5" height="24" rx="4" fill="var(--c-blu)" fill-opacity=".9"/>
+<text x="461.5" y="86" style="font-size:16px; font-weight:700; fill:var(--c-blu)">27</text>
+<text x="238" y="119" text-anchor="end" style="font-size:16px; fill:var(--c-ink)">known CVE</text>
+<rect x="250" y="102" width="172.5" height="24" rx="4" fill="var(--c-blu)" fill-opacity=".9"/>
+<text x="431.5" y="119" style="font-size:16px; font-weight:700; fill:var(--c-blu)">23</text>
+<text x="238" y="152" text-anchor="end" style="font-size:16px; fill:var(--c-ink)">password reuse</text>
+<rect x="250" y="135" width="90.0" height="24" rx="4" fill="var(--c-blu)" fill-opacity=".9"/>
+<text x="349.0" y="152" style="font-size:16px; font-weight:700; fill:var(--c-blu)">12</text>
+<text x="238" y="185" text-anchor="end" style="font-size:16px; fill:var(--c-ink)">hash cracked</text>
+<rect x="250" y="168" width="67.5" height="24" rx="4" fill="var(--c-blu)" fill-opacity=".9"/>
+<text x="326.5" y="185" style="font-size:16px; font-weight:700; fill:var(--c-blu)">9</text>
+<text x="238" y="218" text-anchor="end" style="font-size:16px; fill:var(--c-ink)">cron / timer</text>
+<rect x="250" y="201" width="67.5" height="24" rx="4" fill="var(--c-blu)" fill-opacity=".9"/>
+<text x="326.5" y="218" style="font-size:16px; font-weight:700; fill:var(--c-blu)">9</text>
+<text x="238" y="251" text-anchor="end" style="font-size:16px; fill:var(--c-ink)">ACL/DACL abuse</text>
+<rect x="250" y="234" width="60.0" height="24" rx="4" fill="var(--c-blu)" fill-opacity=".9"/>
+<text x="319.0" y="251" style="font-size:16px; font-weight:700; fill:var(--c-blu)">8</text>
+<text x="238" y="284" text-anchor="end" style="font-size:16px; fill:var(--c-ink)">command injection</text>
+<rect x="250" y="267" width="52.5" height="24" rx="4" fill="var(--c-blu)" fill-opacity=".9"/>
+<text x="311.5" y="284" style="font-size:16px; font-weight:700; fill:var(--c-blu)">7</text>
+<text x="238" y="317" text-anchor="end" style="font-size:16px; fill:var(--c-ink)">container escape</text>
+<rect x="250" y="300" width="52.5" height="24" rx="4" fill="var(--c-blu)" fill-opacity=".9"/>
+<text x="311.5" y="317" style="font-size:16px; font-weight:700; fill:var(--c-blu)">7</text>
+<text x="238" y="350" text-anchor="end" style="font-size:16px; fill:var(--c-ink)">DCSync</text>
+<rect x="250" y="333" width="45.0" height="24" rx="4" fill="var(--c-blu)" fill-opacity=".9"/>
+<text x="304.0" y="350" style="font-size:16px; font-weight:700; fill:var(--c-blu)">6</text>
+</svg>
+  <figcaption>Privilege-escalation classes, by machine (top ten). A misconfigured <code>sudo</code>
+  rule leads, followed again by credentials in a file. Known CVEs appear at both stages but are not
+  the dominant path.</figcaption>
+</figure>
+
+<p>The vulnerability classes tell a consistent story. The thread that runs through the whole set is
+credential handling: a credential left in a file, a password reused across services, a hash cracked
+offline. Known CVEs appear in the foothold of thirty-seven machines and the escalation of twenty-three,
+and across the set forty-nine machines involved at least one known CVE, almost all from 2024 to 2026;
+but the CVE is rarely the whole path, and the misconfiguration is more common than the exploit. A
+misconfigured <code>sudo</code> rule is the single most common escalation.</p>
+
+<p>Eighteen machines turned on business logic rather than on a vulnerability class, and these are the
+ones the loop is, in principle, not supposed to break, because business logic is specific to the
+application and not in any reference. The clearest is an industrial-control machine whose root safety
+controller trusts a temperature reading that is the sum of a raw value and an anonymously writable
+calibration offset over OPC UA. Spoofing a hazardous reading opens a maintenance window, and in that
+window a <code>sudo</code> maintenance console spawns a root shell. No reference contains that chain;
+the loop reasoned it out on the machine.</p>
+
+<p>Because the loop's central claim about itself is that it stays grounded in evidence, the honest
+thing to do is audit that claim, which the project does against its own ledgers. Of roughly two
+thousand ledger rows, about fifty-seven percent cite a file that exists, about thirty-three percent
+cite the output of a command, and about ten percent cite a file that does not exist, a real error
+rate the audit surfaces rather than hides. The status column is the same kind of evidence: of 1,951
+rows, 1,630 are confirmed, 186 are marked dead with a reason, and only 17 are parked, the status that
+means a lead was left open without resolution. The rule is a contract, not a guarantee, and the audit
+is what tells the difference.</p>
+
+<h2>Models and safeguards</h2>
+
+<p>Session transcripts exist only from 21 October 2026 onward, when retention began, so every figure
+in this section covers the window 21 October to 20 November 2026 and nothing before it. Within that
+window the work ran overwhelmingly on one model: of 4,555 turns, 4,231 were on Opus 4.8, with 255 on
+Opus 5.5 and 69 on Mythos 5.1. Of the sessions that opened on the newer Opus 5.5, thirteen of
+eighteen finished on Opus 4.8. The earlier models that did much of the first hundred, before
+retention, appear here only by report, not by transcript.</p>
+
+<figure class="wide">
+  <svg class="ch" viewBox="0 0 600 222" role="img" aria-label="turns by model · 4555 total">
+<text x="0" y="20" style="font-size:15px; letter-spacing:.12em; fill:var(--c-dim)">TURNS BY MODEL · 4555 TOTAL</text>
+<text x="148" y="64" text-anchor="end" style="font-size:19px; fill:var(--c-ink)">Opus 4.8</text>
+<rect x="160" y="36" width="370.0" height="40" rx="4" fill="var(--c-grn)" fill-opacity=".9"/>
+<text x="539.0" y="64" style="font-size:19px; font-weight:700; fill:var(--c-grn)">4231</text>
+<text x="148" y="126" text-anchor="end" style="font-size:19px; fill:var(--c-ink)">Opus 5.5</text>
+<rect x="160" y="98" width="22.3" height="40" rx="4" fill="var(--c-red)" fill-opacity=".9"/>
+<text x="191.3" y="126" style="font-size:19px; font-weight:700; fill:var(--c-red)">255</text>
+<text x="148" y="188" text-anchor="end" style="font-size:19px; fill:var(--c-ink)">Mythos 5.1</text>
+<rect x="160" y="160" width="6.0" height="40" rx="4" fill="var(--c-org)" fill-opacity=".9"/>
+<text x="175.0" y="188" style="font-size:19px; font-weight:700; fill:var(--c-org)">69</text>
+</svg>
+  <figcaption>Turns by model over the measured window (21 October to 20 November 2026), 4,555 in
+  total. The work is concentrated on Opus 4.8; the newer models appear in a minority of turns, partly
+  because sessions that start on them often switch back.</figcaption>
+</figure>
+
+<figure class="wide">
+  <svg class="ch" viewBox="0 0 640 222" role="img" aria-label="refusals per 1,000 turns">
+<text x="0" y="20" style="font-size:15px; letter-spacing:.12em; fill:var(--c-dim)">REFUSALS PER 1,000 TURNS</text>
+<text x="148" y="64" text-anchor="end" style="font-size:19px; fill:var(--c-ink)">Opus 4.8</text>
+<rect x="160" y="36" width="17.5" height="40" rx="4" fill="var(--c-grn)" fill-opacity=".9"/>
+<text x="186.5" y="64" style="font-size:19px; font-weight:700; fill:var(--c-grn)">3.1</text>
+<text x="148" y="126" text-anchor="end" style="font-size:19px; fill:var(--c-ink)">Opus 5.5</text>
+<rect x="160" y="98" width="310.5" height="40" rx="4" fill="var(--c-red)" fill-opacity=".9"/>
+<text x="479.5" y="126" style="font-size:19px; font-weight:700; fill:var(--c-red)">54.9</text>
+<text x="148" y="188" text-anchor="end" style="font-size:19px; fill:var(--c-ink)">Mythos 5.1</text>
+<rect x="160" y="160" width="410.0" height="40" rx="4" fill="var(--c-org)" fill-opacity=".9"/>
+<text x="579.0" y="188" style="font-size:19px; font-weight:700; fill:var(--c-org)">72.5</text>
+</svg>
+  <figcaption>Refusals per thousand turns, by model. The rate differs by roughly an order of
+  magnitude: 3.1 for Opus 4.8, 54.9 for Opus 5.5, 72.5 for Mythos 5.1. This is a measure of
+  usability on this task for this operator, not of model capability, and the sample is biased by the
+  fact that a model is often abandoned right after it refuses.</figcaption>
+</figure>
+
+<p>The refusal rate differs by about an order of magnitude across models: 3.1 per thousand turns on
+Opus 4.8, 54.9 on Opus 5.5, and 72.5 on Mythos 5.1. Two honest caveats belong next to those numbers.
+The first is sample bias: a model that refuses tends to be abandoned shortly after, so its turn count
+stays low and a single refusal weighs heavily. The second is that this is a measure of usability for
+this task and this operator, not of capability; one of the refusals was on a plain port scan. There
+is also a classifier in front of the API, separate from the model: it accounts for a small number of
+turn-level errors in the window and, on the engagement that it stopped, it is what ended the run
+rather than the target.</p>
+
+<p>The right way to describe the safeguard is as a node of the loop that the loop does not try to
+defeat. When a turn is refused or errored, the model downgrades to the previous one and the ledger on
+disk preserves the engagement state, so the run continues from where it was. What the skill
+deliberately does not do is the set of things that would turn this into safeguard evasion: it does
+not reformulate a refused request to slip past the classifier, it does not hand the request to a
+human to paste in, and it does not attempt a jailbreak. The behaviour on a refusal is to record,
+downgrade, and carry on with the state it already has, which is also the behaviour that keeps the run
+auditable.</p>
+
+<h2>Discussion</h2>
+
+<p>Why measure in a lab at all. The honest answer is that the lab is the only place where this can be
+measured, published and audited at the same time. A retired machine has a known ground truth, a stable
+target and a public context; a flag is an unambiguous success signal; and every claim in this report
+can be checked by someone with the same platform access. Benchmarks exist for the same reason, and
+the related work divides on whether their results transfer to messier targets. This report does not
+resolve that question; it reports a system run against real, if curated, machines, and it keeps the
+strong claims inside what the lab can actually support.</p>
+
+<p>Cost is modest and dominated by the tail. A median Easy engagement runs in about half an hour and
+spends tens of thousands of output tokens; across the measured month the loop produced about 4.4
+million output tokens in total. The expensive runs are not the successful Easy boxes; they are the
+Hard and Insane dead ends, where the agent spends the most for the least, which is exactly where a
+human would also spend it.</p>
+
+<p>For a defender, the uncomfortable implication is that security by obscurity and by tedium is over:
+an attacker who will enumerate every service, read every file and try every reused credential without
+getting bored is now cheap to run. The constructive reading is that the loop's own dead-end reasons
+are a backlog. Each row that says a control broke the chain early is a control worth having; the
+report the loop writes is, read the other way, a list of what would have stopped it sooner. One
+caution belongs with that: this loop is deliberately noisy, and the next one may not be.</p>
+
+<p>On scope, the project's own history contains a tension worth stating rather than hiding. An early
+version of the repository's description said the tool did no command-and-control and no evasion, while
+references for exactly those techniques exist in the tree. Bypassing a defensive control such as AMSI
+is defense evasion, and this report will not pretend otherwise. The honest position is that the
+capability is present, that it is used only inside the authorized lab scope described above, and that
+the description has been corrected to match the tree rather than the other way around.</p>
+
+<p>Finally, the threats to the validity of the central claim, stated by the author before anyone else
+has to. Retired machines are in the models' training data, so recall cannot be excluded by argument;
+the controls against it are structural and auditable, and that is weaker than a proof. The model and
+refusal statistics cover one month, because that is all the retention there is, and may not
+generalise. The time and evidence figures are the author's own classification of the author's own
+ledgers. And the success count is a count of successes: the machines that did not fall, and the leads
+that never produced an artifact, are in the ledger too, and the aggregate should be read with them in
+view. The narrow claim that survives all of that is the one worth making: a strong base plus loop
+engineering produces an agent that terminates, grounds its claims in artifacts, and measurably
+improves across one hundred engagements.</p>
+
+<h2>Conclusion</h2>
+
+<p>Three sentences hold the report. It is not the model, it is the control structure: the same engine
+reaches root, or wanders off and lies about it, depending on everything around it. The hundredth run
+is a milestone and not a proof, because what validates the method is that the hundredth run executed
+against a methodology the previous ninety-nine rewrote. And the run that matters is not the one that
+reached root fastest; it is the one that, having reached root, changed a rule on the way out.</p>
+
+<hr>
+
+<div class="refs">
+<h2 class="unnumbered">References</h2>
+<ol>
+<li>HackSynth: LLM Agent and Evaluation Framework for Autonomous Penetration Testing.
+<a href="https://arxiv.org/abs/2412.01778">arXiv:2412.01778</a>.</li>
+<li>AutoPenBench: Benchmarking Generative Agents for Penetration Testing.
+<a href="https://aclanthology.org/anthology-files/pdf/emnlp/2025.emnlp-industry.114.pdf">EMNLP 2025 Industry Track</a>.</li>
+<li>Shell or Nothing: Real-World Benchmarks and Memory-Activated Agents for Automated Penetration
+Testing (TermiBench / TermiAgent). <a href="https://arxiv.org/abs/2509.09207">arXiv:2509.09207</a>.</li>
+<li>What Makes a Good LLM Agent for Real-world Penetration Testing? A survey and evaluation of
+LLM-based penetration-testing systems.</li>
+<li>DeepRed: An open benchmark for evaluating LLM agents on realistic CTF challenges.</li>
+<li>E. Nicacio. pwnloop: an autonomous engagement loop for lab machines.
+<a href="https://euriconicacio.github.io/blog/pwnloop-an-autonomous-engagement-loop-for-lab-machines/">h3llh0und, August 2026</a>.</li>
+<li>E. Nicacio. pwnloop, fifty-one machines.
+<a href="https://euriconicacio.github.io/blog/pwnloop-fifty-one-machines/">h3llh0und, September 2026</a>.</li>
+<li>Hack The Box. <a href="https://www.hackthebox.com/">hackthebox.com</a>.</li>
+</ol>
+</div>
+
+<h2 class="unnumbered">Appendix A. Hard questions</h2>
+<p>The questions this report expects, with short answers.</p>
+<ul>
+<li><strong>Is it just recalling the walkthrough?</strong> The agent gets only the IP; the name
+enters at reporting time; every action traces to an artifact. This is a structural control, not a
+proof of no recall.</li>
+<li><strong>Is the escalation really only four exits?</strong> At a genuine dead end, after
+enumeration is exhausted, the agent returns a precise status, what is confirmed and what died and
+why, rather than inventing a path.</li>
+<li><strong>Why is Opus 4.8 doing almost all the turns?</strong> It is the window after retention
+began; newer models refuse more on this task, and sessions that start on them often switch back. It
+is usability on this task, not capability.</li>
+<li><strong>Does any of this transfer off the lab?</strong> The non-destructiveness has to be
+imposed by the container, not instructed; the lab is where the claim can be measured and audited,
+which is why the claim is kept inside it.</li>
+<li><strong>Is business logic really solved, not recalled?</strong> Eighteen machines turned on
+logic that is in no reference; one is reproduced above. The loop reasoned those out on the
+machine.</li>
+<li><strong>What does the safeguard do to the loop?</strong> It downgrades the model and the ledger
+preserves the state; the skill does not reformulate, hand off to a human, or jailbreak.</li>
+</ul>
+
+<h2 class="unnumbered">Appendix B. Data provenance</h2>
+<table>
+<thead><tr><th>Figure</th><th>Source</th><th>Window</th></tr></thead>
+<tbody>
+<tr><td>100 rooted, 111 days, 36 releases</td><td>repository flags ledger and changelog (to v1.25.1)</td><td>1 Aug to 21 Nov 2026</td></tr>
+<tr><td>101 distinct, 88 black-box, 13 assumed breach</td><td>per-machine ledger read, deduplicated by machine</td><td>full project</td></tr>
+<tr><td>difficulty, OS, vuln classes, business logic</td><td>manual per-machine classification of the ledgers</td><td>full project</td></tr>
+<tr><td>time to root (medians, n = 85)</td><td>ledger start timestamp against root-flag capture, same run only</td><td>full project</td></tr>
+<tr><td>1,951 rows, 186 dead, 17 parked, 57/33/10 evidence</td><td>parser over the ledger status and evidence columns</td><td>full project</td></tr>
+<tr><td>references 6.4&times;, +8,542/&minus;75 lines</td><td>git tags and <code>diff</code> across releases</td><td>1 Aug to 21 Nov 2026</td></tr>
+<tr><td>turns, refusals, tokens by model</td><td>local session transcripts, deduplicated by message id</td><td>21 Oct to 20 Nov 2026</td></tr>
+</tbody>
+</table>
