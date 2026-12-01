@@ -16,12 +16,28 @@ BODY = os.path.join(HERE, 'body.html')
 OUT = os.path.join(HERE, '..', 'all_collections', '_posts', '2026-12-01-' + SLUG + '.html')
 
 
+def cap_width(svg):
+    """Cap a chart at its natural viewBox width so a small chart is never
+    upscaled past the size it was drawn for; a wider chart still shrinks to
+    the text column via the width:100% rule. Centering is handled by the
+    figure (text-align:center) and the .ch margin:auto in paper.css."""
+    head = svg[:svg.find('>') + 1]
+    if 'style=' in head:
+        return svg
+    m = re.search(r'viewBox="0 0 ([0-9.]+) [0-9.]+"', head)
+    if not m:
+        return svg
+    w = float(m.group(1))
+    return re.sub(r'<svg ', '<svg style="max-width:%gpx" ' % w, svg, count=1)
+
+
 def fig(name):
     for ext in ('.svg', '.html'):
         p = os.path.join(FIG, name + ext)
         if os.path.exists(p):
             with open(p, encoding='utf-8') as f:
-                return f.read().strip()
+                c = f.read().strip()
+            return cap_width(c) if ext == '.svg' else c
     raise SystemExit('missing figure: ' + name)
 
 

@@ -56,6 +56,15 @@
   text-wrap: balance;
 }
 .paper-head .byline { font-size: 1.05rem; margin: 0 0 .2rem; }
+/* The handle renders in mono wherever it sits in serif text, so the leetspeak
+   zero in "h3llh0und" is an unmistakable digit and not Georgia's old-style
+   figure, which is shaped like a lowercase o. */
+.paper .handle {
+  font-family: var(--mono);
+  font-variant-numeric: lining-nums;
+  font-size: .9em;
+  letter-spacing: .01em;
+}
 .paper-head .meta {
   font-family: var(--mono);
   font-size: .8rem;
@@ -65,6 +74,17 @@
 }
 .paper-head .meta a { color: var(--accent); text-decoration: none; }
 .paper-head .meta a:hover { text-decoration: underline; }
+/* provenance line: public-since + where it was presented, under the date */
+.paper-head .paper-note {
+  margin: .9rem auto 0;
+  max-width: 36rem;
+  font-size: .82rem;
+  line-height: 1.5;
+  font-style: italic;
+  color: var(--muted);
+}
+.paper-head .paper-note a { color: var(--accent); text-decoration: none; }
+.paper-head .paper-note a:hover { text-decoration: underline; }
 
 /* ---- abstract ---- */
 .paper .abstract {
@@ -114,17 +134,17 @@
 .paper ul, .paper ol { padding-left: 1.4em; margin: 0 0 .9em; }
 .paper li + li { margin-top: .35em; }
 
-/* ---- figures: may break out wider than the text column ---- */
+/* ---- figures: align to the text column, never wider ---- */
 .paper figure {
   counter-increment: fig;
   margin: 2rem 0;
   text-align: center;
 }
+/* Each SVG is capped at its natural width by an inline max-width (see
+   assemble.py), so a narrow chart centers in the column rather than
+   stretching, and a wide chart fills the column without overshooting it. */
 .paper figure.wide {
-  width: min(1080px, 94vw);
-  position: relative;
-  left: 50%;
-  transform: translateX(-50%);
+  width: 100%;
 }
 .paper figure .ch,
 .paper figure svg.ch { width: 100%; height: auto; max-width: 100%; display: block; margin: 0 auto; }

@@ -168,6 +168,17 @@ img { max-width: 100%; height: auto; }
   text-wrap: pretty;
 }
 
+/* [paper] tag before a paper-layout entry title in the feed; scales with the
+   title via em and reads as a label, not prose. */
+.entry-kind {
+  font-family: var(--mono);
+  font-size: .62em;
+  font-weight: 600;
+  letter-spacing: .02em;
+  color: var(--accent);
+  vertical-align: .08em;
+}
+
 /* ---------- article ---------- */
 
 .article { padding-bottom: clamp(3rem, 10vw, 6rem); }

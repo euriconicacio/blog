@@ -27,7 +27,7 @@ layout: default
         <time datetime="{{ post.date | date_to_xmlschema }}">{{ post.date | date: "%b %-d, %Y" }}</time>
         {%- if post.content %} · {{ post.content | number_of_words | divided_by: 220 | plus: 1 }} min read{% endif %}
       </span>
-      <h2 class="entry-title">{{ post.title }}</h2>
+      <h2 class="entry-title">{%- if post.layout == 'paper' %}<span class="entry-kind">[paper]</span> {% endif -%}{{ post.title }}</h2>
       {%- if post.description %}
       <p class="entry-desc">{{ post.description | strip_newlines | truncate: 190 }}</p>
       {%- endif %}

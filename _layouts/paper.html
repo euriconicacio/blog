@@ -6,11 +6,12 @@
   <main class="paper">
     <header class="paper-head">
       <h1>{{ page.title }}</h1>
-      <p class="byline">{{ site.author.name }} <span aria-hidden="true">·</span> {{ site.author.handle }}</p>
+      <p class="byline">{{ site.author.name }} <span aria-hidden="true">·</span> <span class="handle">{{ site.author.handle }}</span></p>
       <p class="meta">
         <time datetime="{{ page.date | date_to_xmlschema }}">{{ page.date | date: "%B %Y" }}</time>
         {%- if page.pdf %}<span class="pdf-link"> <span aria-hidden="true">·</span> <a href="{{ page.pdf | relative_url }}">Download PDF</a></span>{%- endif %}
       </p>
+      {%- if page.note %}<p class="paper-note">{{ page.note }}</p>{%- endif %}
     </header>
     {{ content }}
     <footer class="paper-foot">
