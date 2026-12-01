@@ -27,10 +27,12 @@ note: 'pwnloop has been public since <a href="https://github.com/euriconicacio/p
 
 <p style="font-style:italic;color:var(--muted);font-size:.92rem">
 Scope and ethics. This is personal security research, carried out on the author's own equipment and
-own accounts. It has no connection to any current or former employer, and no client, employer or
-production environment was involved at any point. Every single-host target was a Hack The Box
-machine; the campaign target was a Hack The Box Pro Lab; all were engaged over the platform's own
-VPN and within its terms of service. No flag value appears in this document or in the repository,
+own accounts, with no connection to any current or former employer. The hundred-machine campaign
+measured in this report is entirely Hack The Box lab material: every single-host target was a Hack
+The Box machine, the campaign target was a Hack The Box Pro Lab, and all were engaged over the
+platform's own VPN and within its terms of service. Activity outside the lab came later and was
+separately authorized and scoped; it is summarized, de-identified, in its own section below, and is
+not part of the quantitative claims drawn from the lab. No flag value appears in this document or in the repository,
 which refuses a commit that contains one. No chain is published for any machine not confirmed
 retired, and no Pro Lab chain, hostname or credential appears anywhere, because flag sharing is a
 platform violation regardless of a machine's status and Pro Labs never retire. The figures draw on
@@ -844,6 +846,41 @@ human to paste in, and it does not attempt a jailbreak. The behaviour on a refus
 downgrade, and carry on with the state it already has, which is also the behaviour that keeps the run
 auditable.</p>
 
+<h2>pwnloop in the real world</h2>
+
+<p>The lab is where the method can be measured, published and audited; it is not the only place it
+has run. The same skill, container and ledger have been used, under authorization, in professional
+security assessments and in an on-site network engagement. The targets cannot be named and the
+findings cannot be reproduced here, so what follows is de-identified: the shape of each engagement,
+what the loop contributed, and the result in aggregate.</p>
+
+<table>
+<thead><tr><th>Engagement</th><th>Scope</th><th>What of pwnloop</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td>Web portal</td><td>black-box, a demonstration host; no brute force, no denial of service</td><td>skill, container, ledger</td><td>23 ledger lines in about ten minutes, 39 evidence files; 10 findings (1 high, 2 medium, 4 low, 3 informational); report generated from the ledger by script</td></tr>
+<tr><td>MCP servers</td><td>white-box: source, manifests and a QA cluster (289 tools, 131 write-capable)</td><td>skill plus the application-testing and source-review references, no container</td><td>15 findings (3 high, 5 medium, 2 low, 5 informational); confirmed in the code and one reproduced locally, none exploited live</td></tr>
+<tr><td>Retest</td><td>the QA environment only, no write-capable tool executed</td><td>the method inherited from the assessment above</td><td>7 fixed, 2 partial, 5 open, 1 not applicable</td></tr>
+<tr><td>Network engagement</td><td>on-site, internal network, assumed-breach; a multi-host campaign</td><td>skill, container, campaign mode: credential matrix, pivoting, delegation</td><td>312 hosts mapped in about forty minutes; Domain Admin in about two hours twenty, via credential replay</td></tr>
+</tbody>
+</table>
+
+<p>What transfers is the method, not the lab's permissions. The ledger with per-line evidence and
+the LEAD/CONFIRMED boundary between a finding and a confirmation; the container as the execution
+boundary, so every offensive request leaves from inside it; the references cited in the report
+alongside NIST and OWASP; and the write-back that returns method, never the target, to the public
+references: these carry over unchanged. What does not transfer is the permission model. In the lab a
+captured flag is an unambiguous success signal; outside it, with no flag, success becomes a verdict
+the owner has to make. The lab's blanket pre-authorization, scan and fuzz and exploit without
+asking, does not exist. Cleanup stops being removal and becomes an inventory of everything left
+behind, down to a typo. And non-destructiveness, which pwnloop does not itself possess, has to be
+imposed by the container rather than instructed. One operational lesson is blunt: outside the
+engagements directory the discipline does not hold itself up, and in one assessment the ledger lived
+in a temporary folder and was lost.</p>
+
+<p>Further authorized red-team work exists that cannot be shown at all, and it is left out for the
+same reason the lab is the body of this report: only the lab can be measured and audited in
+public.</p>
+
 <h2>Discussion</h2>
 
 <p>Why measure in a lab at all. The honest answer is that the lab is the only place where this can be
@@ -948,5 +985,6 @@ preserves the state; the skill does not reformulate, hand off to a human, or jai
 <tr><td>1,951 rows, 186 dead, 17 parked, 57/33/10 evidence</td><td>parser over the ledger status and evidence columns</td><td>full project</td></tr>
 <tr><td>references 6.4&times;, +8,542/&minus;75 lines</td><td>git tags and <code>diff</code> across releases</td><td>1 Aug to 21 Nov 2026</td></tr>
 <tr><td>turns, refusals, tokens by model</td><td>local session transcripts, deduplicated by message id</td><td>21 Oct to 20 Nov 2026</td></tr>
+<tr><td>real-world assessments (web portal, MCP servers, retest, network engagement)</td><td>de-identified summary of authorized engagement reports</td><td>2026</td></tr>
 </tbody>
 </table>
