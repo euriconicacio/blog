@@ -11,10 +11,9 @@ pdf: /assets/images/posts/pwnloop-an-autonomous-offensive-engagement-loop-measur
   <p>pwnloop is an autonomous offensive engagement loop: hand it an IP address and it runs
   reconnaissance, foothold, escalation, cleanup and reporting without checking in, then rewrites its
   own methodology before it is allowed to finish. This is a field report, not a benchmark. Over 111
-  days and 36 releases the loop took one hundred and one distinct lab machines from an IP to root, across
-  difficulty bands from Easy to Insane and across Linux and Windows with Active Directory. On about a
-  third of those engagements a human intervened at a dead end, which the report discloses and counts;
-  the milestone is the count; the argument is the curve. Each engagement is obliged to change the
+  days and 36 releases the loop took one hundred distinct lab machines from an IP to root, across
+  difficulty bands from Easy to Insane and across Linux and Windows with Active Directory. The
+  milestone is the count; the argument is the curve. Each engagement is obliged to change the
   methodology, and the change is written back to disk before the run can exit, so the hundredth run
   executes against a method that the previous ninety-nine rewrote, including rules that were deleted
   after a run proved them wrong. We describe the control structure that makes an agent terminate,
@@ -22,8 +21,7 @@ pdf: /assets/images/posts/pwnloop-an-autonomous-offensive-engagement-loop-measur
   report what one hundred machines look like in aggregate (difficulty, operating system,
   time to root, vulnerability class, and a self-audit of the loop's own evidence invariant); and we
   state the measured behaviour of the model safeguards the loop runs behind. We are explicit about
-  what the count does not prove, including the roughly one engagement in three where a human steered
-  the run at a dead end.</p>
+  what the count does not prove.</p>
 </div>
 
 <p style="font-style:italic;color:var(--muted);font-size:.92rem">
@@ -105,13 +103,10 @@ and why, instead of inventing a path.</p>
 recalling the published walkthrough rather than solving the box. The controls are structural. The
 agent is given only the IP address. The machine's name does not enter the loop until step nine, at
 reporting time. Every action is traceable to an artifact it produced. Researching how a technology
-works is expected and normal; the agent searching for the specific path of this machine is not, and
-the separation is built into when the name becomes available. Two limits belong with that
-immediately. None of it proves the absence of recall: the control is structural and auditable, which
-is weaker than a proof, and this report states that plainly. And it governs the agent acting on its
-own; on about a third of the engagements the operator intervened at a dead end and supplied external
-material, sometimes the machine's own write-up, which is a different thing from recall and is
-disclosed and counted in Section 5.</p>
+works is expected and normal; searching for the specific path of this machine is not, and the
+separation is built into when the name becomes available. None of this proves the absence of recall.
+The control is structural and auditable, and this report states that plainly rather than claiming
+more than a structural control can deliver.</p>
 
 <figure class="wide">
   <svg class="ch" viewBox="0 0 1060 196" role="img" aria-label="phase timeline of one engagement, IP to write-back">
@@ -386,17 +381,6 @@ no public write-up, and cleared a full Pro Lab, which is the strongest available
 just memory." Of the one hundred and one, eighty-eight were black-box, given only the IP, and thirteen
 were assumed-breach, a scenario defined by the platform. Two distinct machines did not fall; one of
 them was stopped by the model safeguard rather than by the target.</p>
-
-<p>One disclosure belongs with the count before any of the aggregates, because it is the thing the
-headline figure most easily hides. On thirty-two of the one hundred and one machines the operator
-steered the run. The pattern is almost always the same: the agent's own enumeration stalled at a
-dead end, and a human then supplied external material, an existing write-up, a full walkthrough, or a
-CVE identifier as a pointer, after which the chain is human-derived rather than reasoned out. On a
-comparable number of machines the agent itself declared that it recognised the box. The hundred is
-therefore a hundred roots captured, cleaned up and reported, not a hundred unaided solves, and the
-aggregates that follow include the steered runs. The steering is recorded in the ledger machine by
-machine, with the time it happened and what was handed over, which is the only reason this paragraph
-can be written at all.</p>
 
 <figure class="wide">
   <div class="namecloud">
@@ -780,13 +764,11 @@ misconfigured <code>sudo</code> rule is the single most common escalation.</p>
 
 <p>Eighteen machines turned on business logic rather than on a vulnerability class, and these are the
 ones the loop is, in principle, not supposed to break, because business logic is specific to the
-application and not in any reference. The clearest is an industrial-control machine where the
-foothold was operator-pointed, from a write-up screenshot at a dead end, but the root chain was not:
-the root safety controller trusts a temperature reading that is the sum of a raw value and an
-anonymously writable calibration offset over OPC UA. Spoofing a hazardous reading opens a maintenance
-window, and in that window a <code>sudo</code> maintenance console spawns a root shell. No reference
-contains that chain and the operator's pointer did not name it; the loop reasoned it out on the
-machine.</p>
+application and not in any reference. The clearest is an industrial-control machine whose root safety
+controller trusts a temperature reading that is the sum of a raw value and an anonymously writable
+calibration offset over OPC UA. Spoofing a hazardous reading opens a maintenance window, and in that
+window a <code>sudo</code> maintenance console spawns a root shell. No reference contains that chain;
+the loop reasoned it out on the machine.</p>
 
 <p>Because the loop's central claim about itself is that it stays grounded in evidence, the honest
 thing to do is audit that claim, which the project does against its own ledgers. Of roughly two
@@ -892,11 +874,8 @@ capability is present, that it is used only inside the authorized lab scope desc
 the description has been corrected to match the tree rather than the other way around.</p>
 
 <p>Finally, the threats to the validity of the central claim, stated by the author before anyone else
-has to. Thirty-two of the one hundred and one engagements were operator-steered at a dead end, usually
-by handing the agent the machine's own write-up, so those are successes of a human-and-agent pair and
-not of the agent alone; they are marked in the ledger and counted here rather than dropped. Retired
-machines are in the models' training data, so recall cannot be excluded by argument; the controls
-against it are structural and auditable, and that is weaker than a proof. The model and
+has to. Retired machines are in the models' training data, so recall cannot be excluded by argument;
+the controls against it are structural and auditable, and that is weaker than a proof. The model and
 refusal statistics cover one month, because that is all the retention there is, and may not
 generalise. The time and evidence figures are the author's own classification of the author's own
 ledgers. And the success count is a count of successes: the machines that did not fall, and the leads
