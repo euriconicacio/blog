@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="{{ site.lang | default: 'en' }}" data-theme="dark">
+{% include head.html %}
+<body>
+  {% include theme-toggle.html %}
+  <main class="paper">
+    <header class="paper-head">
+      <h1>{{ page.title }}</h1>
+      <p class="byline">{{ site.author.name }} <span aria-hidden="true">·</span> {{ site.author.handle }}</p>
+      <p class="meta">
+        <time datetime="{{ page.date | date_to_xmlschema }}">{{ page.date | date: "%B %Y" }}</time>
+        {%- if page.pdf %}<span class="pdf-link"> <span aria-hidden="true">·</span> <a href="{{ page.pdf | relative_url }}">Download PDF</a></span>{%- endif %}
+      </p>
+    </header>
+    {{ content }}
+    <footer class="paper-foot">
+      <hr>
+      <p class="meta" style="text-align:center;font-family:var(--mono);font-size:.78rem;color:var(--faint)">
+        <a href="{{ '/' | relative_url }}" style="color:inherit;text-decoration:none">← all posts</a>
+        <span aria-hidden="true"> · </span>{{ site.author.name }} · {{ site.author.handle }}
+      </p>
+    </footer>
+  </main>
+  {% include footer.html %}
+</body>
+</html>

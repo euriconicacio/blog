@@ -27,15 +27,21 @@
   <link rel="icon" href="{{ '/assets/images/hellhound-640.jpg' | relative_url }}">
   <link rel="alternate" type="application/atom+xml" title="{{ site.title }}" href="{{ '/feed.xml' | relative_url }}">
   <link rel="stylesheet" href="{{ '/assets/css/main.css' | relative_url }}">
+  {%- if page.layout == 'paper' %}
+  <link rel="stylesheet" href="{{ '/assets/css/paper.css' | relative_url }}">
+  {%- endif %}
 
   <script>
     // Set the theme before first paint so there is no flash of the wrong one.
+    // Paper pages default to the light sheet; a reader's saved choice still wins,
+    // and the toggle still switches this page to dark.
     (function () {
       try {
         var saved = localStorage.getItem('theme');
         var prefersLight = window.matchMedia('(prefers-color-scheme: light)').matches;
-        document.documentElement.dataset.theme = saved || (prefersLight ? 'light' : 'dark');
-      } catch (e) { /* private mode: keep the dark default */ }
+        var fallback = {% if page.layout == 'paper' %}'light'{% else %}(prefersLight ? 'light' : 'dark'){% endif %};
+        document.documentElement.dataset.theme = saved || fallback;
+      } catch (e) { document.documentElement.dataset.theme = {% if page.layout == 'paper' %}'light'{% else %}'dark'{% endif %}; }
     })();
   </script>
 
