@@ -1,0 +1,44 @@
+<svg class="ch" viewBox="0 0 1060 196" role="img" aria-label="phase timeline of one engagement, IP to write-back">
+<text x="8" y="20" style="font-size:15px; letter-spacing:.12em; fill:var(--c-dim)">ONE ENGAGEMENT · CODE (HTB EASY, LINUX, RETIRED) · IP TO WRITE-BACK</text>
+<rect x="8.0" y="66" width="68.5" height="40" fill="var(--c-dim)" fill-opacity=".85" stroke="var(--c-barstroke)" stroke-width="1"/>
+<text x="42.3" y="126" text-anchor="middle" style="font-size:15px; fill:var(--c-ink)">setup</text>
+<rect x="76.5" y="66" width="51.1" height="40" fill="var(--c-grn)" fill-opacity=".85" stroke="var(--c-barstroke)" stroke-width="1"/>
+<text x="102.1" y="126" text-anchor="middle" style="font-size:15px; fill:var(--c-ink)">recon</text>
+<rect x="127.6" y="66" width="24.9" height="40" fill="var(--c-grn)" fill-opacity=".85" stroke="var(--c-barstroke)" stroke-width="1"/>
+<rect x="152.5" y="66" width="256.6" height="40" fill="var(--c-blu)" fill-opacity=".85" stroke="var(--c-barstroke)" stroke-width="1"/>
+<text x="280.8" y="126" text-anchor="middle" style="font-size:15px; fill:var(--c-ink)">foothold</text>
+<rect x="409.2" y="66" width="11.2" height="40" fill="var(--c-blu)" fill-opacity=".85" stroke="var(--c-barstroke)" stroke-width="1"/>
+<rect x="420.4" y="66" width="28.7" height="40" fill="var(--c-blu)" fill-opacity=".85" stroke="var(--c-barstroke)" stroke-width="1"/>
+<rect x="449.0" y="66" width="214.3" height="40" fill="var(--c-org)" fill-opacity=".85" stroke="var(--c-barstroke)" stroke-width="1"/>
+<text x="556.2" y="126" text-anchor="middle" style="font-size:15px; fill:var(--c-ink)">privesc</text>
+<rect x="663.3" y="66" width="108.4" height="40" fill="var(--c-org)" fill-opacity=".85" stroke="var(--c-barstroke)" stroke-width="1"/>
+<text x="717.5" y="126" text-anchor="middle" style="font-size:15px; fill:var(--c-ink)">root</text>
+<rect x="771.7" y="66" width="33.6" height="40" fill="var(--c-dim)" fill-opacity=".85" stroke="var(--c-barstroke)" stroke-width="1"/>
+<rect x="805.3" y="66" width="120.8" height="40" fill="var(--c-dim)" fill-opacity=".85" stroke="var(--c-barstroke)" stroke-width="1"/>
+<text x="865.7" y="126" text-anchor="middle" style="font-size:15px; fill:var(--c-ink)">report</text>
+<rect x="926.2" y="66" width="125.8" height="40" fill="var(--c-red)" fill-opacity=".85" stroke="var(--c-barstroke)" stroke-width="1"/>
+<text x="989.1" y="126" text-anchor="middle" style="font-size:15px; fill:var(--c-ink)">write-back</text>
+<line x1="409.2" x2="409.2" y1="48" y2="106" stroke="var(--c-ink)" stroke-width="2"/>
+<circle cx="409.2" cy="48" r="4" fill="var(--c-ink)"/>
+<text x="409.2" y="40" text-anchor="middle" style="font-size:15px; font-weight:700; fill:var(--c-ink)">user flag</text>
+<line x1="663.3" x2="663.3" y1="48" y2="106" stroke="var(--c-ink)" stroke-width="2"/>
+<circle cx="663.3" cy="48" r="4" fill="var(--c-ink)"/>
+<text x="663.3" y="40" text-anchor="middle" style="font-size:15px; font-weight:700; fill:var(--c-ink)">root · 8:46</text>
+<line x1="926.2" x2="926.2" y1="48" y2="106" stroke="var(--c-ink)" stroke-width="2"/>
+<circle cx="926.2" cy="48" r="4" fill="var(--c-ink)"/>
+<text x="926.2" y="40" text-anchor="middle" style="font-size:15px; font-weight:700; fill:var(--c-ink)">write-back</text>
+<line x1="8.0" x2="8.0" y1="66" y2="106" stroke="var(--c-grid)"/>
+<text x="8.0" y="188" text-anchor="middle" style="font-size:13px; fill:var(--c-dim)">0:00</text>
+<line x1="157.5" x2="157.5" y1="66" y2="106" stroke="var(--c-grid)"/>
+<text x="157.5" y="188" text-anchor="middle" style="font-size:13px; fill:var(--c-dim)">2:00</text>
+<line x1="307.0" x2="307.0" y1="66" y2="106" stroke="var(--c-grid)"/>
+<text x="307.0" y="188" text-anchor="middle" style="font-size:13px; fill:var(--c-dim)">4:00</text>
+<line x1="456.5" x2="456.5" y1="66" y2="106" stroke="var(--c-grid)"/>
+<text x="456.5" y="188" text-anchor="middle" style="font-size:13px; fill:var(--c-dim)">6:00</text>
+<line x1="606.0" x2="606.0" y1="66" y2="106" stroke="var(--c-grid)"/>
+<text x="606.0" y="188" text-anchor="middle" style="font-size:13px; fill:var(--c-dim)">8:00</text>
+<line x1="755.5" x2="755.5" y1="66" y2="106" stroke="var(--c-grid)"/>
+<text x="755.5" y="188" text-anchor="middle" style="font-size:13px; fill:var(--c-dim)">10:00</text>
+<line x1="905.0" x2="905.0" y1="66" y2="106" stroke="var(--c-grid)"/>
+<text x="905.0" y="188" text-anchor="middle" style="font-size:13px; fill:var(--c-dim)">12:00</text>
+</svg>
