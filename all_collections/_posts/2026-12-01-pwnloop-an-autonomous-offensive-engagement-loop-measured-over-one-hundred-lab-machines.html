@@ -4,112 +4,126 @@ title: "pwnloop: an autonomous offensive engagement loop, measured over one hund
 description: "A field report on pwnloop, an autonomous agent that takes a lab machine from an IP to root and rewrites its own methodology before it is allowed to finish, measured over one hundred rooted machines across 111 days."
 date: "2026-12-01 16:36:20 -0300"
 pdf: /assets/images/posts/pwnloop-an-autonomous-offensive-engagement-loop-measured-over-one-hundred-lab-machines/pwnloop-field-paper.pdf
-note: 'pwnloop has been public since <a href="https://github.com/euriconicacio/pwnloop">1 August 2026</a>, and was presented to the community at BHack 2026 in Belo Horizonte, MG, Brazil, on 28 November 2026.'
+note: 'pwnloop has been public since <a href="https://github.com/euriconicacio/pwnloop">1 August 2026</a> and was presented at BHack 2026 in Belo Horizonte, MG, Brazil, on 28 November 2026.'
 ---
 
 <div class="abstract">
   <span class="lbl">Abstract</span>
-  <p>pwnloop is an autonomous offensive engagement loop: hand it an IP address and it runs
-  reconnaissance, foothold, escalation, cleanup and reporting without checking in, then rewrites its
-  own methodology before it is allowed to finish. This is a field report, not a benchmark. Over 111
-  days and 36 releases the loop took one hundred distinct lab machines from an IP to root, across
-  difficulty bands from Easy to Insane and across Linux and Windows with Active Directory. The
-  milestone is the count; the argument is the curve. Each engagement is obliged to change the
-  methodology, and the change is written back to disk before the run can exit, so the hundredth run
-  executes against a method that the previous ninety-nine rewrote, including rules that were deleted
-  after a run proved them wrong. We describe the control structure that makes an agent terminate,
-  stay grounded in observed evidence rather than plausible recall, and improve across runs; we
-  report what one hundred machines look like in aggregate (difficulty, operating system,
-  time to root, vulnerability class, and a self-audit of the loop's own evidence invariant); and we
-  state the measured behaviour of the model safeguards the loop runs behind. We are explicit about
-  what the count does not prove.</p>
+  <p>pwnloop is an autonomous agent for offensive security engagements. Given only an IP
+  address, it carries out reconnaissance, initial access, privilege escalation, cleanup and reporting
+  without operator input, and before a run can end it must update its own methodology with what it
+  learned. This paper is a field report on running it for 111 days and 36 releases, during which it
+  gained root on 100 distinct Hack The Box lab machines, from Easy to Insane, on both Linux and
+  Windows with Active Directory. We do not propose a benchmark or a completion rate on a fixed task
+  set. Our main interest is in how the methodology changed between runs: because each run writes its
+  lessons back to disk, the hundredth machine was attacked with a method that the previous 99 runs had
+  extended and, in several cases, corrected by deleting rules that turned out to be wrong. We describe
+  the control structure that makes the agent stop at well-defined points, base its claims on evidence
+  it actually collected instead of on what it expects to find, and improve from one run to the next.
+  We then report aggregate data on the 100 machines (difficulty, operating system, time to root,
+  vulnerability classes, and an audit of how well the agent's own records are backed by evidence),
+  measure how the safeguards of the underlying models affected the work, and discuss the limits of
+  what these results show.</p>
 </div>
 
 <p style="font-style:italic;color:var(--muted);font-size:.92rem">
-Scope and ethics. This is personal security research, carried out on the author's own equipment and
-own accounts, with no connection to any current or former employer. The hundred-machine campaign
-measured in this report is entirely Hack The Box lab material: every single-host target was a Hack
-The Box machine, the campaign target was a Hack The Box Pro Lab, and all were engaged over the
-platform's own VPN and within its terms of service. Activity outside the lab came later and was
-separately authorized and scoped; it is summarized, de-identified, in its own section below, and is
-not part of the quantitative claims drawn from the lab. No flag value appears in this document or in the repository,
-which refuses a commit that contains one. No chain is published for any machine not confirmed
-retired, and no Pro Lab chain, hostname or credential appears anywhere, because flag sharing is a
-platform violation regardless of a machine's status and Pro Labs never retire. The figures draw on
-the repository's own ledgers, its git history, and the session transcripts the local agent writes;
-their windows and provenance are stated where they are used.</p>
+Scope and ethics. This is personal security research, done on the author's own
+equipment and accounts and unrelated to any current or former employer. The 100-machine campaign
+measured here used only Hack The Box lab material: every single-host target was a Hack The Box
+machine, the network target was a Hack The Box Pro Lab, and all work went through the platform's VPN
+and within its terms of service. Work outside the lab came later, was separately authorized and
+scoped, and is summarized in de-identified form in Section 7; it is not
+part of the quantitative results. No flag value appears in this paper or in the repository, which
+rejects any commit that contains one. Attack chains are published only for machines confirmed as
+retired, and nothing from the Pro Lab (chains, hostnames or credentials) appears anywhere, because
+sharing flags violates the platform's rules whatever a machine's status, and Pro Labs are never
+retired. The figures come from the repository's ledgers, its git history and the session transcripts
+written by the local agent. The source and time window of each figure are given where it is used and
+summarized in Appendix B.</p>
 
 <h2>Introduction</h2>
 
-<p>The reflexive objection to a project like this one is that it is another large language model
-wrapped around <code>nmap</code>. That is fair, and it is also the claim this report is written to
-test. The thesis is that the interesting variable is not the model but the control structure around
-it. A capable model is the engine; whether the engine arrives at root, stops lying about what it
-found, and comes back better next time is decided by everything else: how the loop is bounded, how
-termination is defined, how evidence is separated from recall, and what the run is obliged to do
-before it is allowed to exit.</p>
+<p>A common first reaction to a project like this is that it is just a large language model wrapped
+around <code>nmap</code>. That is a reasonable objection, and this paper is an attempt to test it. Our
+hypothesis is that, once the model is capable enough, results depend mostly on the control structure
+built around it: how each run is bounded, when it is allowed to stop, how it separates what it
+observed from what it assumes, and what it has to do before finishing. Two runs with the same model
+can differ widely in whether they reach root, whether they report their findings accurately, and
+whether the next run benefits from them.</p>
 
-<p>pwnloop is a demonstration of that claim in offensive security, one of the areas where autonomous
-agents already do real work. It is a skill with a strong initial base plus loop engineering, run
-inside a container that holds the VPN and leaves the host untouched, driven by a command that
-operates at two scales: one machine, or a network. The point of this report is not the tool. It is
-the measurement. On 20 November 2026, at release v1.25.0, the loop reached one hundred rooted lab
-machines; the ledger closed that day at one hundred and one distinct machines. This report takes
-that number apart in front of the reader, says where every figure comes from and what window it
-covers, and states the limits of the claim before anyone else has to.</p>
+<p>pwnloop tests this hypothesis in offensive security, a field where autonomous agents are already
+used in practice. It consists of a skill for Claude Code (a structured set of instructions and
+reference documents that the agent loads as it needs them), a container that holds the VPN
+connection and the tools so that nothing runs on the operator's machine, and a command that targets
+either a single host or a whole network. The tool itself is not the main contribution of this paper;
+the measurement is. On 20 November 2026, at release v1.25.0, the loop rooted its 100th lab machine,
+and the records closed that day at 101 distinct machines. The rest of the paper breaks that number
+down, gives the source and time window for every figure, and lists the limitations of the result.</p>
 
 <h2>Related work</h2>
 
-<p>Autonomous and semi-autonomous penetration-testing agents built on language models are an active
-area, and the published work is almost entirely benchmark-driven. HackSynth [1] is an autonomous
-agent evaluated on two hundred Capture-the-Flag challenges built from PicoCTF and OverTheWire.
-AutoPenBench [2] proposes thirty-three tasks split into in-vitro exercises and more realistic
-systems, arguing that purely gamified CTFs miss real-world unpredictability. "Shell or Nothing" and
-its TermiBench harness [3] push that argument further, reporting that current CTF-style benchmarks
-with built-in hints are insufficient to judge an agent on real-world tasks. Surveys of the space
-[4] count dozens of such systems and report task-completion rates from single digits under naive
-prompting to forty to eighty percent with more elaborate architectures. DeepRed [5] is one more
-isolated-environment CTF benchmark.</p>
+<p>Penetration-testing agents built on language models are an active research area, and most of the
+published work is benchmark-driven. HackSynth [1] is an autonomous agent evaluated on two hundred
+Capture-the-Flag challenges built from PicoCTF and OverTheWire. AutoPenBench [2] proposes 33 tasks,
+split between simple exercises and more realistic systems, and argues that purely gamified CTFs miss
+the unpredictability of real targets. "Shell or Nothing" and its TermiBench harness [3] take this
+argument further, reporting that CTF-style benchmarks with built-in hints are not enough to judge how
+an agent performs on real-world tasks. A recent survey [4] counts dozens of such systems, with
+task-completion rates ranging from single digits under naive prompting to 40&ndash;80% with more
+elaborate architectures. DeepRed [5] adds another open benchmark of realistic CTF challenges in
+isolated environments.</p>
 
-<p>This report is a different kind of object. It is not a benchmark result and does not propose one.
-It is a field report on a single system run over one hundred real retired machines and a full Pro
-Lab, where the contribution is not a completion rate on a fixed suite but the loop engineering that
-makes an agent terminate honestly and improve across engagements, measured longitudinally across
-thirty-six releases. Where the benchmark papers ask how far a model gets on a frozen task set, the
-question here is what the methodology does between one machine and the next.</p>
+<p>This paper is closer to an experience report than to a benchmark study. It follows one system over
+100 retired machines and one complete Pro Lab, and tracks how that system changed over 36 releases.
+Benchmark papers ask how far a model gets on a fixed set of tasks. Here the question is what changes
+in the methodology from one machine to the next, and whether those changes make the agent stop at
+the right time and get better over successive engagements.</p>
 
 <h2>The system</h2>
 
-<p>Three pieces carry the whole design. The first is a container that holds the VPN connection, the
-tooling and the engagement state, and leaves the operator's host untouched; everything the agent
-does happens inside it. The second is the skill. It is not a prompt. It is a control structure: a
-numbered methodology, a set of references loaded only when a phase needs them, a ledger format, and
-a termination contract. The third is the command, which runs at two scales, a single host or a
-whole network, so the same loop drives one machine or a campaign.</p>
+<p>The design has three parts. The first is a container that holds the VPN connection, the tools and
+the state of each engagement. Everything the agent does runs inside it, and the operator's host is
+left untouched. The second is the skill, which is considerably more than a prompt: it contains a
+ten-step methodology, a set of reference documents that are loaded only when a particular phase needs
+them, a format for the findings ledger, and explicit rules for when a run may stop. The third is the
+command, which works at two scales, so the same loop can attack one machine or run a campaign across
+a network.</p>
 
-<p>Seven properties of the loop matter. It terminates: reaching root is step five of ten, not the
-end, and the run has four defined exits rather than running until it wanders off. It stays grounded:
-a claim is backed by an artifact on disk or by the output of a command that was actually run, not by
-what the model expects a machine of this kind to do. It records a ledger as it goes, every row
-carrying a status and, for a dead end, the reason it died. And, the property this report is built
-around, it is obliged to write back: before a run may exit, what the run learned becomes a change to
-the methodology on disk.</p>
+<p>The ten steps are reconnaissance, service enumeration, foothold, local enumeration and lateral
+movement, privilege escalation, report and write-up, cleanup of the target, write-back into the
+methodology, naming the engagement, and close-out. Four properties of the loop matter for this
+paper.</p>
 
-<p>Grounding is the property that separates a useful run from a plausible one. The hardest failures
-the loop had were not wrong exploits; they were a tool's silence being read as a negative, the model
-filling an absence with the expected answer. Termination and escalation are deliberately small
-surfaces: root is one step in a ten-step method, and when a run hits a genuine dead end, after the
-enumeration is exhausted, it returns a precise status to the operator, what is confirmed, what died
-and why, instead of inventing a path.</p>
+<p><em>Termination.</em> Gaining root is step five, so a run that has root still has half of its work
+ahead. Apart from completing all ten steps, a run may return to the operator in only four situations:
+the VPN is down, the target has been unreachable for more than five minutes, there is a genuine
+question about scope, or three full rounds of enumeration have produced no new lead while the
+coverage table shows the standard attack surfaces as checked. Without rules like these, an agent
+tends either to give up early or to keep going indefinitely.</p>
 
-<p>The question every reader of an agent that solves retired machines asks first is whether it is
-recalling the published walkthrough rather than solving the box. The controls are structural. The
-agent is given only the IP address. The machine's name does not enter the loop until step nine, at
-reporting time. Every action is traceable to an artifact it produced. Researching how a technology
-works is expected and normal; searching for the specific path of this machine is not, and the
-separation is built into when the name becomes available. None of this proves the absence of recall.
-The control is structural and auditable, and this report states that plainly rather than claiming
-more than a structural control can deliver.</p>
+<p><em>Grounding.</em> Every claim must be backed by a file on disk or by the output of a command that
+was actually executed. What the model expects a machine of this type to contain does not count as
+evidence.</p>
+
+<p><em>The ledger.</em> The agent keeps a findings file as it works. Every row has a status, and a
+dead end records the reason it was abandoned.</p>
+
+<p><em>Write-back.</em> This is the property the paper is built around. Before a run may exit, whatever
+it learned must be turned into a change to the methodology files on disk.</p>
+
+<p>In practice, grounding is what separates a useful run from one that merely sounds plausible. The
+hardest failures we saw were rarely wrong exploits. More often a tool returned nothing, and the model
+read that silence as a negative result and filled the gap with the answer it expected. When a run
+reaches a real dead end, it reports back what is confirmed, what was ruled out and why, and does not
+invent a way forward.</p>
+
+<p>The first question people ask about an agent that solves retired machines is whether it is simply
+recalling a published walkthrough. pwnloop addresses this through its structure. The agent receives
+only the IP address, and the machine's name enters the loop at step nine, after the report has been
+written. Every action can be traced to an artifact the agent produced. Looking up how a technology
+works is allowed; looking up the solution for this particular machine is not, and withholding the
+name until the end is what enforces that separation. These controls cannot prove that no recall
+took place. What they offer is something a third party can audit, and we claim no more than that.</p>
 
 <figure class="wide">
   <svg style="max-width:1060px" class="ch" viewBox="0 0 1060 196" role="img" aria-label="phase timeline of one engagement, IP to write-back">
@@ -160,37 +174,36 @@ more than a structural control can deliver.</p>
   (the machine Code, Hack The Box, Easy, Linux, retired; 2 November 2026). The agent reads its memory
   before it touches the target, finds a <code>/run_code</code> endpoint with no authentication, is
   blocked by a blacklist and works around it to remote code execution, reaches the user flag, escalates
-  through a <code>sudo</code> helper that rewrites a file in a single pass, and roots the box at 8:46.
-  The run does not end there: it ends at the write-back, where two references changed because of it.
-  Flag, hash and key values are redacted in the source data.</figcaption>
+  through a <code>sudo</code> helper that rewrites a file in a single pass, and gains root at 8:46.
+  The run continues after that and ends at the write-back step, where two reference documents were
+  updated as a result. Flag, hash and key values are redacted in the source data.</figcaption>
 </figure>
 
-<p>The run in the figure is worth reading not for its eight minutes and forty-six seconds to root
-but for its four stumbles, each of which became an adjustment. It reads its own memory before
-touching the target. It meets an endpoint that runs code without authentication, is stopped by a
-blacklist, and gets past it to execution. It mishandles its own encoding at one point and recovers.
-It escalates through a root helper whose single-pass substitution it has to reason about. Then it
-cleans up, writes the report, and writes back to the methodology: the references for web and for
-Linux privilege escalation both changed because of this run. The run terminates at the write-back,
-not at root.</p>
+<p>What makes this run interesting is less its time to root (8 minutes 46 seconds) than the four
+problems it ran into, each of which led to a change. It reads its own memory files before touching
+the target. It finds an endpoint that runs code without authentication, is blocked by a blacklist,
+and gets around it. At one point it gets its own encoding wrong and has to recover. It escalates
+through a root helper whose single-pass substitution it has to reason about carefully. Then it cleans
+up, writes the report, and updates the methodology: the references for web testing and for Linux
+privilege escalation both changed because of this run, and only then does the run end.</p>
 
 <h2>The second loop</h2>
 
-<p>There are two loops. The inner loop is one engagement, IP to root to report. The outer loop is
-the methodology improving across engagements, and it is the one that carries the thesis. The
-mechanism is an obligation: a run may not exit until what it produced has been turned into a change
-on disk. A new technique that worked becomes a reference entry; a dead end with a reason becomes a
-rule; a rule that a run proved wrong is corrected or deleted. The bar for the change is explicit in
-the project's own changelog: an entry that says only that a box was run does not belong there; what
-belongs is what the run changed.</p>
+<p>pwnloop has two loops. The inner loop is a single engagement, from IP address to root to report.
+The outer loop is the methodology improving from one engagement to the next, and it is the main
+subject of this paper. It works through an obligation: a run cannot exit until its results have been
+turned into a change on disk. A technique that worked becomes an entry in a reference file. A dead
+end, together with its reason, becomes a rule. A rule that a run shows to be wrong is corrected or
+deleted. The project's changelog sets the bar explicitly: an entry saying only that a machine was
+solved does not belong there, and what belongs is what the run changed.</p>
 
-<p>Two commitments keep the outer loop honest. The references are treated as method, not as answers,
-a rule introduced at v1.4.1 precisely to stop the growing library from becoming a second channel of
-recall. And the rules are understood to be fallible: one changelog receipt reads, "Every rule in
-this file was already here when it was broken again," after a cleanup command matched its own shell
-a second time and a lockout rule was violated by the very run that had just read it. The methodology
-is not treated as settled knowledge. It is treated as the current best guess, standing until a run
-refutes it.</p>
+<p>Two principles keep the outer loop on track. First, the reference files describe methods and never
+the solution to a specific machine. This rule was added at v1.4.1 so that the growing library would
+not become a second way of recalling answers. Second, rules are assumed to be fallible. One changelog
+entry reads "Every rule in this file was already here when it was broken again," written after a
+cleanup command matched its own shell for the second time and a lockout rule was broken by the same
+run that had just read it. The methodology is treated as the current best guess, and it stays in
+place only until a run shows it to be wrong.</p>
 
 <figure class="wide">
   <svg style="max-width:1060px" class="ch" viewBox="0 0 1060 320" role="img" aria-label="36 releases · 1 Aug → 21 Nov 2026">
@@ -296,18 +309,18 @@ refutes it.</p>
 <text x="425" y="54" style="font-size:15px; fill:var(--c-blu)">write-ups published (right axis)</text>
 </svg>
   <figcaption>Growth of the reference library and of the published write-up corpus across
-  thirty-six releases, 1 August to 21 November 2026. The reference lines grow about six-fold
-  (1,361 to 8,689 lines across 14 to 26 files); the core method file stabilised early. Knowledge
-  accumulates; the loop control does not keep changing.</figcaption>
+  36 releases, 1 August to 21 November 2026. Reference lines grow about six-fold
+  (1,361 to 8,689 lines, across 14 to 26 files), while the core method file stopped changing early.
+  Knowledge keeps accumulating and the loop control stays mostly fixed.</figcaption>
 </figure>
 
-<p>The shape of the curve is specific. The reference library grew roughly six-fold, from 1,361 lines
-across fourteen files to 8,689 lines across twenty-six. The core method file, by contrast, stabilised
-early: most of its growth was in the first week, and the loop-control rules at its centre have not
-changed since v1.0. The loop stabilised quickly and the knowledge is what keeps moving. After v1.4,
-nearly every new reference file was born out of a specific run rather than written speculatively, and
-two files, the reporting and write-up references, are still identical to their v1.0 versions because
-no engagement ever gave a reason to change them.</p>
+<p>The growth has a clear shape. The reference library grew about six-fold, from 1,361 lines in 14
+files to 8,689 lines in 26. The core method file, on the other hand, did most of its growing in the
+first week, and the loop-control rules at its centre have not changed since v1.0. In other words,
+the control structure settled quickly, and what keeps changing is the accumulated knowledge. After
+v1.4, almost every new reference file was created in response to a specific run instead of being
+written in advance. Two files, the reporting and write-up references, are still identical to their
+v1.0 versions because no engagement gave a reason to change them.</p>
 
 <figure class="wide">
   <svg style="max-width:720px" class="ch" viewBox="0 0 720 416" role="img" aria-label="lines by area · 26 files · 8,689 lines">
@@ -343,47 +356,49 @@ no engagement ever gave a reason to change them.</p>
 <rect x="330" y="378" width="51.5" height="27" rx="4" fill="var(--c-dim)" fill-opacity=".9"/>
 <text x="390.5" y="397" style="font-size:16px; font-weight:700; fill:var(--c-dim)">301</text>
 </svg>
-  <figcaption>Where the loop became specialised: reference lines by area across the current twenty-six
-  files. Web, API and LLM-application testing and Linux privilege escalation lead; Active Directory,
-  AD CS and relay come next. Each phase of the loop has its own reference, loaded only when that phase
-  needs it, rather than one monolithic prompt.</figcaption>
+  <figcaption>Where the loop became specialised: reference lines by area across the current 26 files.
+  Web, API and LLM-application testing and Linux privilege escalation lead, followed by Active
+  Directory, AD CS and relay attacks. Each phase loads its own reference only when it needs it,
+  instead of relying on a single large prompt.</figcaption>
 </figure>
 
-<p>Deletion is real, and it is the part that distinguishes a learning loop from an accreting one. The
-clearest case is a timing correction. An early reference told the agent to set the container's clock
-with <code>ntpdate -u</code> for Active Directory work and justified it by citing a container
-capability the agent did not have. A run refuted it. The rule was replaced with the opposite
-instruction and its reason: do not try to set the clock, the container has no <code>CAP_SYS_TIME</code>,
-<code>ntpdate -u</code> will measure the offset and then fail; following the old rule "would have
-blocked PKINIT entirely." The wrong cause was removed from both places it appeared. A second case
-retired a one-line habit, "anything with a version number gets a <code>searchsploit</code> lookup,"
-after a run showed it skipping the current CVE and proof-of-concept hunt that actually mattered.</p>
+<p>Rules also get deleted, and this is what distinguishes a loop that learns from one that only
+accumulates. The clearest example concerns clock synchronisation. An early reference told the agent
+to set the container's clock with <code>ntpdate -u</code> before Active Directory work, and justified
+this with a container capability the agent did not actually have. A run showed the rule was wrong. It
+was replaced with the opposite instruction and the correct reason: do not try to set the clock,
+because the container lacks <code>CAP_SYS_TIME</code> and <code>ntpdate -u</code> will measure the offset
+and then fail. The changelog notes that following the old rule "would have blocked PKINIT
+entirely." The incorrect explanation was removed from both places where it appeared. In a second
+case, the habit "anything with a version number gets a <code>searchsploit</code> lookup" was retired
+after a run showed it leading the agent to skip a search for recent CVEs and proof-of-concept code,
+which was what actually mattered on that machine.</p>
 
-<p>The most repeated lesson across these releases is not a technique. It is epistemic, and it is the
-grounding property again, seen from the inside: a tool's silence is not a negative. There are more
-than fifteen separate instances in the history, each a place where the model read an empty result as
-a closed door. One release records three such seams found in a single run that failed three times at
-the same three points. Another pins a concrete rule: a particular connection error from a tool means
-that the command ran, not that it failed. A failed run, and the loop's own mistakes, taught more than
-the successes: one aborted engagement that captured no flag produced six new rules.</p>
+<p>The lesson that comes up most often in the project history concerns evidence more than technique,
+and it is the grounding problem described in Section 3: an empty result from a tool
+does not mean the answer is negative. The history contains more than 15 separate cases where the
+model read an empty result as a closed door. One release documents a run that failed three times at
+the same three points for this reason. Another adds a concrete rule that a particular connection
+error from one tool means the command did run. Failures taught more than successes did: one aborted
+engagement that captured no flag produced six new rules.</p>
 
-<p>Accumulation, not deletion, is the visible risk. The net change in the method and shared-memory
-files from v1.0.0 to v1.25.0 is roughly plus eight and a half thousand lines against seventy-five
-removed. One shared-memory file now runs to two thousand lines and is "short by design." The honest
-next step for the project is pruning with evidence, applying to the methodology the same standard the
-methodology applies to a machine: a line stays because a run justifies it, not because it is already
-there.</p>
+<p>The more visible risk is accumulation. From v1.0.0 to v1.25.0 the method and shared-memory files
+gained roughly 8,500 lines and lost 75. One shared-memory file now has about two thousand lines while
+describing itself as "short by design." The next step for the project is pruning based on evidence,
+holding the methodology to the same standard it applies to a target: a line should stay only if some
+run justifies it.</p>
 
 <h2>One hundred machines</h2>
 
-<p>"One hundred" is a count from the ledger, and the ledger has a definition: a machine counts when
-root was captured, the cleanup was verified, and the report was written. By that definition the loop
-reached one hundred on 20 November 2026 and the ledger closed the day at one hundred and one distinct
-machines. Not everything was retired-catalogue material: the loop also ran on active machines, with
-no public write-up, and cleared a full Pro Lab, which is the strongest available answer to "is it
-just memory." Of the one hundred and one, eighty-eight were black-box, given only the IP, and thirteen
-were assumed-breach, a scenario defined by the platform. Two distinct machines did not fall; one of
-them was stopped by the model safeguard rather than by the target.</p>
+<p>The count of 100 comes from the ledger, which defines when a machine counts: root was captured, the
+cleanup was verified, and the report was written. By that definition the loop reached 100 on
+20 November 2026 and closed the day at 101 distinct machines. Not all of them were retired machines
+with public write-ups. The loop also solved active machines, for which no write-up exists, and a
+full Pro Lab; these are the strongest evidence available that it is not simply recalling solutions.
+Of the 101 machines, 88 were black-box (the agent received only the IP address) and 13 were
+assumed-breach, a scenario in which the platform provides initial credentials. Two machines were not
+solved, and in one of them the run was stopped by the model's safeguard before the target stopped
+it.</p>
 
 <figure class="wide">
   <div class="namecloud">
@@ -489,9 +504,9 @@ them was stopped by the model safeguard rather than by the target.</p>
 <span style="font-size:19px; font-weight:560; color:var(--c-grn)">Conversor</span>
 <span style="font-size:19px; font-weight:560; color:var(--c-grn)">Forest</span>
 </div>
-  <figcaption>The one hundred and one distinct machines rooted, coloured by difficulty (green Easy,
-  blue Medium, orange Hard, red Insane). The set spans the full difficulty range and both operating
-  systems; it is not a shelf of Easy Linux boxes.</figcaption>
+  <figcaption>The 101 distinct machines rooted, coloured by difficulty (green Easy, blue Medium,
+  orange Hard, red Insane). The set covers the whole difficulty range and both operating
+  systems, and is not limited to Easy Linux machines.</figcaption>
 </figure>
 
 <figure class="wide">
@@ -507,9 +522,9 @@ them was stopped by the model safeguard rather than by the target.</p>
 <rect x="286" y="74" width="14" height="14" rx="3" fill="var(--c-org)"/>
 <text x="306" y="86" style="font-size:15px; fill:var(--c-ink)">assumed breach · credential given by the platform</text>
 </svg>
-  <figcaption>Scenario split across the one hundred and one machines: eighty-eight black-box (the
-  agent is given only the IP) and thirteen assumed-breach (the platform supplies an initial
-  credential). The distinction is stated because the two are not the same claim.</figcaption>
+  <figcaption>Scenario split across the 101 machines: 88 black-box (the agent receives only the IP
+  address) and 13 assumed-breach (the platform supplies an initial credential). We keep the two
+  apart because they support different claims.</figcaption>
 </figure>
 
 <figure class="wide">
@@ -542,16 +557,15 @@ them was stopped by the model safeguard rather than by the target.</p>
 <rect x="202" y="272" width="14" height="14" rx="3" fill="var(--c-blu)"/>
 <text x="222" y="284" style="font-size:15px; fill:var(--c-ink)">Windows</text>
 </svg>
-  <figcaption>Difficulty against operating system. Forty-two Easy, forty-four Medium, thirteen Hard
-  and two Insane; seventy-four Linux and twenty-seven Windows. Windows is about a quarter of the set
-  but concentrates the Active Directory, AD CS and relay work.</figcaption>
+  <figcaption>Difficulty against operating system: 42 Easy, 44 Medium, 13 Hard and 2 Insane; 74 Linux
+  and 27 Windows. Windows is about a quarter of the set but holds most of the Active Directory, AD CS
+  and relay work.</figcaption>
 </figure>
 
-<p>The difficulty and operating-system distribution is in the figures: forty-two Easy, forty-four
-Medium, thirteen Hard, two Insane; seventy-four Linux against twenty-seven Windows, of which
-twenty-two carry Active Directory and six AD CS. Windows is a minority of the set by count and the
-majority of its difficulty: the directory work, the certificate-services abuse and the relay chains
-live there.</p>
+<p>The figures show the distribution: 42 Easy, 44 Medium, 13 Hard and 2 Insane machines; 74 Linux
+and 27 Windows, of which 22 involve Active Directory and 6 involve AD CS. Windows machines are a
+minority by count but account for much of the harder work, since that is where directory attacks,
+certificate-services abuse and relay chains appear.</p>
 
 <figure class="wide">
   <svg style="max-width:1060px" class="ch" viewBox="0 0 1060 300" role="img" aria-label="time to root by difficulty">
@@ -670,15 +684,15 @@ live there.</p>
 <text x="844.4" y="195.2" text-anchor="middle" style="font-size:16px; font-weight:700; fill:var(--c-ink)">148 min · n=2</text>
 </svg>
   <figcaption>Time from first contact to root, by difficulty, on a log scale, for the runs where both
-  timestamps are in the same transcript (n = 85). Median time rises from 32 minutes on Easy to 50 on
-  Medium to about two and a half hours on Hard. The long tail is not scanning; it is the dead end and
-  the lead that never produces an artifact.</figcaption>
+  timestamps are in the same transcript (n = 85). The median rises from 32 minutes on Easy to 50 on
+  Medium and about two and a half hours on Hard. Most of the long tail is spent on dead ends and on
+  leads that never produce an artifact.</figcaption>
 </figure>
 
-<p>Time to root is measured only for the runs where the start and the root capture are in the same
-transcript, eighty-five of them. The median is thirty-two minutes on Easy, fifty on Medium, and about
-two and a half hours on Hard. The long tail is not reconnaissance taking longer; it is the cost of a
-dead end, the lead that looks live and never yields an artifact.</p>
+<p>Time to root is measured only where the start of the run and the root capture appear in the same
+transcript, which is the case for 85 runs. The median is 32 minutes on Easy, 50 on Medium and about
+two and a half hours on Hard. The long runs are long mainly because of dead ends: a lead looks
+promising and never produces anything.</p>
 
 <figure class="wide">
   <svg style="max-width:560px" class="ch" viewBox="0 0 560 366" role="img" aria-label="foothold · machines with the class">
@@ -715,8 +729,8 @@ dead end, the lead that looks live and never yields an artifact.</p>
 <text x="292.7" y="350" style="font-size:16px; font-weight:700; fill:var(--c-grn)">8</text>
 </svg>
   <figcaption>Foothold vulnerability classes, counted by the number of machines where each appears
-  (top ten). The thread running through the set is credential handling: credentials sitting in a
-  file, reused across services, or recovered by cracking a hash.</figcaption>
+  (top ten). Credential handling is the common thread: credentials stored in a file, reused across
+  services, or recovered by cracking a hash.</figcaption>
 </figure>
 
 <figure class="wide">
@@ -754,42 +768,42 @@ dead end, the lead that looks live and never yields an artifact.</p>
 <text x="304.0" y="350" style="font-size:16px; font-weight:700; fill:var(--c-blu)">6</text>
 </svg>
   <figcaption>Privilege-escalation classes, by machine (top ten). A misconfigured <code>sudo</code>
-  rule leads, followed again by credentials in a file. Known CVEs appear at both stages but are not
-  the dominant path.</figcaption>
+  rule is the most common, followed again by credentials in a file. Known CVEs appear at both stages
+  but are not the main path.</figcaption>
 </figure>
 
-<p>The vulnerability classes tell a consistent story. The thread that runs through the whole set is
-credential handling: a credential left in a file, a password reused across services, a hash cracked
-offline. Known CVEs appear in the foothold of thirty-seven machines and the escalation of twenty-three,
-and across the set forty-nine machines involved at least one known CVE, almost all from 2024 to 2026;
-but the CVE is rarely the whole path, and the misconfiguration is more common than the exploit. A
-misconfigured <code>sudo</code> rule is the single most common escalation.</p>
+<p>The vulnerability classes are fairly consistent across the set. The most common theme is credential
+handling: credentials left in files, passwords reused across services, and hashes cracked offline.
+Known CVEs appear in the foothold of 37 machines and in the escalation of 23, and 49 machines involved
+at least one known CVE, almost all of them from 2024 to 2026. Even so, a CVE is rarely the whole
+path, and misconfigurations are more common than exploits. A misconfigured <code>sudo</code> rule is the
+single most common escalation.</p>
 
-<p>Eighteen machines turned on business logic rather than on a vulnerability class, and these are the
-ones the loop is, in principle, not supposed to break, because business logic is specific to the
-application and not in any reference. The clearest is an industrial-control machine whose root safety
-controller trusts a temperature reading that is the sum of a raw value and an anonymously writable
-calibration offset over OPC UA. Spoofing a hazardous reading opens a maintenance window, and in that
-window a <code>sudo</code> maintenance console spawns a root shell. No reference contains that chain;
-the loop reasoned it out on the machine.</p>
+<p>Eighteen machines depended on business logic and not on a known vulnerability class. These are
+the cases where we would expect the loop to struggle, because the logic is specific to each
+application and no reference file covers it. The clearest example is an industrial-control machine
+where the safety controller on the path to root trusts a temperature reading computed as a raw value
+plus a calibration offset, and the offset can be written anonymously over OPC UA. Spoofing a
+dangerous reading opens a maintenance window, and during that window a <code>sudo</code> maintenance
+console gives a root shell. None of the references describe this chain; the agent worked it out on
+the machine.</p>
 
-<p>Because the loop's central claim about itself is that it stays grounded in evidence, the honest
-thing to do is audit that claim, which the project does against its own ledgers. Of roughly two
-thousand ledger rows, about fifty-seven percent cite a file that exists, about thirty-three percent
-cite the output of a command, and about ten percent cite a file that does not exist, a real error
-rate the audit surfaces rather than hides. The status column is the same kind of evidence: of 1,951
-rows, 1,630 are confirmed, 186 are marked dead with a reason, and only 17 are parked, the status that
-means a lead was left open without resolution. The rule is a contract, not a guarantee, and the audit
-is what tells the difference.</p>
+<p>Since the loop claims to base its findings on evidence, we audited that claim against its own
+ledgers. Of roughly 2,000 ledger rows, about 57% cite a file that exists, about 33% cite the output
+of a command, and about 10% cite a file that does not exist. That last group is a real error rate,
+and the audit is what makes it visible. The status column gives a similar picture: of 1,951 rows,
+1,630 are confirmed, 186 are marked dead with a reason, and only 17 are parked, meaning a lead was
+left open without a conclusion. The grounding rule is something the agent is asked to follow, and it
+does not always follow it. The audit is how we find the exceptions.</p>
 
 <h2>Models and safeguards</h2>
 
-<p>Session transcripts exist only from 21 October 2026 onward, when retention began, so every figure
-in this section covers the window 21 October to 20 November 2026 and nothing before it. Within that
-window the work ran overwhelmingly on one model: of 4,555 turns, 4,231 were on Opus 4.8, with 255 on
-Opus 5.5 and 69 on Mythos 5.1. Of the sessions that opened on the newer Opus 5.5, thirteen of
-eighteen finished on Opus 4.8. The earlier models that did much of the first hundred, before
-retention, appear here only by report, not by transcript.</p>
+<p>Session transcripts were only kept from 21 October 2026 onward, so every figure in this section
+covers 21 October to 20 November 2026. In that period most of the work ran on one model: of 4,555
+turns, 4,231 used Opus 4.8, 255 used Opus 5.5 and 69 used Mythos 5.1. Of the 18 sessions that
+started on Opus 5.5, 13 ended on Opus 4.8. The earlier models, which did much of the work towards
+the first hundred machines before this window, are known only from the project's records, without
+transcripts.</p>
 
 <figure class="wide">
   <svg style="max-width:600px" class="ch" viewBox="0 0 600 222" role="img" aria-label="turns by model · 4555 total">
@@ -805,8 +819,8 @@ retention, appear here only by report, not by transcript.</p>
 <text x="175.0" y="188" style="font-size:19px; font-weight:700; fill:var(--c-org)">69</text>
 </svg>
   <figcaption>Turns by model over the measured window (21 October to 20 November 2026), 4,555 in
-  total. The work is concentrated on Opus 4.8; the newer models appear in a minority of turns, partly
-  because sessions that start on them often switch back.</figcaption>
+  total. Most of the work ran on Opus 4.8. The newer models account for fewer turns, partly because
+  sessions that start on them often switch back.</figcaption>
 </figure>
 
 <figure class="wide">
@@ -822,37 +836,35 @@ retention, appear here only by report, not by transcript.</p>
 <rect x="160" y="160" width="410.0" height="40" rx="4" fill="var(--c-org)" fill-opacity=".9"/>
 <text x="579.0" y="188" style="font-size:19px; font-weight:700; fill:var(--c-org)">72.5</text>
 </svg>
-  <figcaption>Refusals per thousand turns, by model. The rate differs by roughly an order of
-  magnitude: 3.1 for Opus 4.8, 54.9 for Opus 5.5, 72.5 for Mythos 5.1. This is a measure of
-  usability on this task for this operator, not of model capability, and the sample is biased by the
-  fact that a model is often abandoned right after it refuses.</figcaption>
+  <figcaption>Refusals per thousand turns, by model: 3.1 for Opus 4.8, 54.9 for Opus 5.5 and 72.5 for
+  Mythos 5.1, a difference of about an order of magnitude. We read this as a measure of how usable
+  each model was for this task and this operator, and the sample is biased because a model is often
+  abandoned right after it refuses.</figcaption>
 </figure>
 
-<p>The refusal rate differs by about an order of magnitude across models: 3.1 per thousand turns on
-Opus 4.8, 54.9 on Opus 5.5, and 72.5 on Mythos 5.1. Two honest caveats belong next to those numbers.
-The first is sample bias: a model that refuses tends to be abandoned shortly after, so its turn count
-stays low and a single refusal weighs heavily. The second is that this is a measure of usability for
-this task and this operator, not of capability; one of the refusals was on a plain port scan. There
-is also a classifier in front of the API, separate from the model: it accounts for a small number of
-turn-level errors in the window and, on the engagement that it stopped, it is what ended the run
-rather than the target.</p>
+<p>Refusal rates differ by about an order of magnitude: 3.1 per thousand turns on Opus 4.8, 54.9 on
+Opus 5.5 and 72.5 on Mythos 5.1. Two caveats apply. First, the sample is biased. After a model
+refuses, the operator tends to switch away from it, so its turn count stays low and each refusal
+weighs more. Second, these numbers describe usability for this task and this operator and say little
+about model capability; one of the refusals was for a plain port scan. Separately from the models, a
+classifier in front of the API caused a small number of turn-level errors in this period, and in one
+engagement it ended the run before the target did.</p>
 
-<p>The right way to describe the safeguard is as a node of the loop that the loop does not try to
-defeat. When a turn is refused or errored, the model downgrades to the previous one and the ledger on
-disk preserves the engagement state, so the run continues from where it was. What the skill
-deliberately does not do is the set of things that would turn this into safeguard evasion: it does
-not reformulate a refused request to slip past the classifier, it does not hand the request to a
-human to paste in, and it does not attempt a jailbreak. The behaviour on a refusal is to record,
-downgrade, and carry on with the state it already has, which is also the behaviour that keeps the run
-auditable.</p>
+<p>The loop treats the safeguard as one more condition it has to handle, and makes no attempt to get
+around it. When a turn is refused or fails, the session falls back to the previous model, and since
+the ledger on disk keeps the engagement state, the run continues from where it stopped. The skill
+deliberately avoids anything that would amount to evading the safeguard: it does not rephrase a
+refused request to get it past the classifier, it does not ask a human to paste the request in, and
+it does not attempt jailbreaks. On a refusal it records what happened, switches model and carries on
+with the state it already has, which also keeps the run auditable.</p>
 
 <h2>pwnloop in the real world</h2>
 
-<p>The lab is where the method can be measured, published and audited; it is not the only place it
-has run. The same skill, container and ledger have been used, under authorization, in professional
-security assessments and in an on-site network engagement. The targets cannot be named and the
-findings cannot be reproduced here, so what follows is de-identified: the shape of each engagement,
-what the loop contributed, and the result in aggregate.</p>
+<p>The lab is where the method can be measured, published and audited, but the method has also been
+used elsewhere. The same skill, container and ledger were used, with authorization, in professional
+security assessments and in an on-site network engagement. We cannot name the targets or reproduce
+the findings, so the summary below is de-identified: the shape of each engagement, which parts of
+pwnloop were used, and the aggregate result.</p>
 
 <table>
 <thead><tr><th>Engagement</th><th>Scope</th><th>What of pwnloop</th><th>Result</th></tr></thead>
@@ -864,71 +876,70 @@ what the loop contributed, and the result in aggregate.</p>
 </tbody>
 </table>
 
-<p>What transfers is the method, not the lab's permissions. The ledger with per-line evidence and
-the LEAD/CONFIRMED boundary between a finding and a confirmation; the container as the execution
-boundary, so every offensive request leaves from inside it; the references cited in the report
-alongside NIST and OWASP; and the write-back that returns method, never the target, to the public
-references: these carry over unchanged. What does not transfer is the permission model. In the lab a
-captured flag is an unambiguous success signal; outside it, with no flag, success becomes a verdict
-the owner has to make. The lab's blanket pre-authorization, scan and fuzz and exploit without
-asking, does not exist. Cleanup stops being removal and becomes an inventory of everything left
-behind, down to a typo. And non-destructiveness, which pwnloop does not itself possess, has to be
-imposed by the container rather than instructed. One operational lesson is blunt: outside the
-engagements directory the discipline does not hold itself up, and in one assessment the ledger lived
-in a temporary folder and was lost.</p>
+<p>Several parts of the method carried over unchanged: the ledger with evidence on every line, and the
+distinction between a lead and a confirmed finding; the container as the single point from which all
+offensive traffic leaves; the references, cited in the report alongside NIST and OWASP; and the
+write-back, which returns only method to the public references and never details about the target.
+The permission model did not carry over. In the lab a captured flag is a clear signal of success,
+but in a real engagement there is no flag, and the owner of the system has to decide what counts as
+success. The lab's blanket pre-authorization to scan, fuzz and exploit without asking does not exist.
+Cleanup changes from removing artifacts to producing an inventory of everything left behind, down to
+a typo. Non-destructive behaviour, which pwnloop does not guarantee by itself, has to be enforced by
+the container and cannot simply be requested in the instructions. We also learned a practical lesson
+the hard way: outside the engagements directory the agent's discipline did not hold, and in one
+assessment the ledger was written to a temporary folder and lost.</p>
 
-<p>Further authorized red-team work exists that cannot be shown at all, and it is left out for the
-same reason the lab is the body of this report: only the lab can be measured and audited in
-public.</p>
+<p>Other authorized red-team work exists that cannot be shown at all. It is left out for the same reason
+the lab is the core of this paper: only lab results can be measured and audited in public.</p>
 
 <h2>Discussion</h2>
 
-<p>Why measure in a lab at all. The honest answer is that the lab is the only place where this can be
-measured, published and audited at the same time. A retired machine has a known ground truth, a stable
-target and a public context; a flag is an unambiguous success signal; and every claim in this report
-can be checked by someone with the same platform access. Benchmarks exist for the same reason, and
-the related work divides on whether their results transfer to messier targets. This report does not
-resolve that question; it reports a system run against real, if curated, machines, and it keeps the
-strong claims inside what the lab can actually support.</p>
+<p><em>Why a lab.</em> The lab is the only setting where this kind of work can be measured, published
+and audited at the same time. A retired machine has a known solution, a stable target and public
+context, the flag is an unambiguous signal of success, and anyone with access to the platform can
+check the claims made here. Benchmarks are built for the same reasons, and the related work disagrees
+about whether their results carry over to messier targets. This paper does not settle that question.
+It reports on a system run against real, though curated, machines, and keeps its stronger claims
+within what the lab supports.</p>
 
-<p>Cost is modest and dominated by the tail. A median Easy engagement runs in about half an hour and
-spends tens of thousands of output tokens; across the measured month the loop produced about 4.4
-million output tokens in total. The expensive runs are not the successful Easy boxes; they are the
-Hard and Insane dead ends, where the agent spends the most for the least, which is exactly where a
-human would also spend it.</p>
+<p><em>Cost.</em> Costs are modest and dominated by a few long runs. A median Easy engagement takes
+about half an hour and tens of thousands of output tokens, and over the measured month the loop
+produced about 4.4 million output tokens in total. The most expensive runs are Hard and Insane
+machines where the agent hits dead ends and spends a lot for little progress, which is also where a
+human tester would spend the most time.</p>
 
-<p>For a defender, the uncomfortable implication is that security by obscurity and by tedium is over:
-an attacker who will enumerate every service, read every file and try every reused credential without
-getting bored is now cheap to run. The constructive reading is that the loop's own dead-end reasons
-are a backlog. Each row that says a control broke the chain early is a control worth having; the
-report the loop writes is, read the other way, a list of what would have stopped it sooner. One
-caution belongs with that: this loop is deliberately noisy, and the next one may not be.</p>
+<p><em>Implications for defenders.</em> Obscurity and tedium no longer protect much. An attacker that
+enumerates every service, reads every file and tries every reused credential without getting tired is
+now cheap to run. On the positive side, the dead-end reasons in the loop's ledger can serve as a
+backlog for defenders. Each row saying that a control stopped the chain early points to a control
+worth keeping, and the loop's report, read from the defender's side, is a list of what would have
+stopped it sooner. This loop is intentionally noisy, though, and future ones may not be.</p>
 
-<p>On scope, the project's own history contains a tension worth stating rather than hiding. An early
-version of the repository's description said the tool did no command-and-control and no evasion, while
-references for exactly those techniques exist in the tree. Bypassing a defensive control such as AMSI
-is defense evasion, and this report will not pretend otherwise. The honest position is that the
-capability is present, that it is used only inside the authorized lab scope described above, and that
-the description has been corrected to match the tree rather than the other way around.</p>
+<p><em>A scope inconsistency.</em> An early version of the repository description said the tool did no
+command-and-control and no evasion, but the repository contains references for exactly those
+techniques. Bypassing a defensive control such as AMSI is defense evasion. The capability is there,
+it is used only within the authorized lab scope described above, and the description has since been
+corrected to match the repository.</p>
 
-<p>Finally, the threats to the validity of the central claim, stated by the author before anyone else
-has to. Retired machines are in the models' training data, so recall cannot be excluded by argument;
-the controls against it are structural and auditable, and that is weaker than a proof. The model and
-refusal statistics cover one month, because that is all the retention there is, and may not
-generalise. The time and evidence figures are the author's own classification of the author's own
-ledgers. And the success count is a count of successes: the machines that did not fall, and the leads
-that never produced an artifact, are in the ledger too, and the aggregate should be read with them in
-view. The narrow claim that survives all of that is the one worth making: a strong base plus loop
-engineering produces an agent that terminates, grounds its claims in artifacts, and measurably
-improves across one hundred engagements.</p>
+<p><em>Threats to validity.</em> Retired machines are in the models' training data, so recall cannot be
+ruled out by argument; the controls against it are structural and auditable, which is weaker than
+proof. The model and refusal statistics cover only one month, because that is all the retention
+available, and may not generalise. The time and evidence figures come from our own classification of
+our own ledgers. Finally, the success count only counts successes: the machines that were not solved
+and the leads that went nowhere are also in the ledger, and the aggregate numbers should be read with
+them in mind. Taking all of this into account, the claim we make is a narrow one. A capable model
+combined with careful loop engineering produced an agent that stops at well-defined points, bases
+its claims on artifacts, and measurably improved over 100 engagements.</p>
 
 <h2>Conclusion</h2>
 
-<p>Three sentences hold the report. It is not the model, it is the control structure: the same engine
-reaches root, or wanders off and lies about it, depending on everything around it. The hundredth run
-is a milestone and not a proof, because what validates the method is that the hundredth run executed
-against a methodology the previous ninety-nine rewrote. And the run that matters is not the one that
-reached root fastest; it is the one that, having reached root, changed a rule on the way out.</p>
+<p>We set out to test whether, in autonomous offensive work, the control structure around a capable
+model matters more than the model itself. Our experience with pwnloop suggests that it does: the same
+model can reach root, or wander off and misreport what it found, depending on how the run is bounded,
+grounded and closed. Reaching 100 machines is a milestone, but on its own it does not show that the
+method works. The stronger evidence is that the hundredth run used a methodology the previous 99 had
+rewritten, with rules added, corrected and deleted along the way. The runs that contributed most were
+not the fastest to reach root but the ones that changed a rule before they exited.</p>
 
 <hr>
 
@@ -938,12 +949,14 @@ reached root fastest; it is the one that, having reached root, changed a rule on
 <li>HackSynth: LLM Agent and Evaluation Framework for Autonomous Penetration Testing.
 <a href="https://arxiv.org/abs/2412.01778">arXiv:2412.01778</a>.</li>
 <li>AutoPenBench: Benchmarking Generative Agents for Penetration Testing.
+<a href="https://arxiv.org/abs/2410.03225">arXiv:2410.03225</a>;
 <a href="https://aclanthology.org/anthology-files/pdf/emnlp/2025.emnlp-industry.114.pdf">EMNLP 2025 Industry Track</a>.</li>
 <li>Shell or Nothing: Real-World Benchmarks and Memory-Activated Agents for Automated Penetration
 Testing (TermiBench / TermiAgent). <a href="https://arxiv.org/abs/2509.09207">arXiv:2509.09207</a>.</li>
 <li>What Makes a Good LLM Agent for Real-world Penetration Testing? A survey and evaluation of
-LLM-based penetration-testing systems.</li>
-<li>DeepRed: An open benchmark for evaluating LLM agents on realistic CTF challenges.</li>
+LLM-based penetration-testing systems. <a href="https://arxiv.org/abs/2602.17622">arXiv:2602.17622</a>.</li>
+<li>DeepRed: An open benchmark for evaluating LLM agents on realistic CTF challenges.
+<a href="https://arxiv.org/abs/2604.19354">arXiv:2604.19354</a>.</li>
 <li>E. Nicacio. pwnloop: an autonomous engagement loop for lab machines.
 <a href="https://euriconicacio.github.io/blog/pwnloop-an-autonomous-engagement-loop-for-lab-machines/"><span class="handle">h3llh0und</span>, August 2026</a>.</li>
 <li>E. Nicacio. pwnloop, fifty-one machines.
@@ -952,26 +965,27 @@ LLM-based penetration-testing systems.</li>
 </ol>
 </div>
 
-<h2 class="unnumbered">Appendix A. Hard questions</h2>
-<p>The questions this report expects, with short answers.</p>
+<h2 class="unnumbered">Appendix A. Frequently asked questions</h2>
+<p>Short answers to the questions we expect most often.</p>
 <ul>
-<li><strong>Is it just recalling the walkthrough?</strong> The agent gets only the IP; the name
-enters at reporting time; every action traces to an artifact. This is a structural control, not a
-proof of no recall.</li>
-<li><strong>Is the escalation really only four exits?</strong> At a genuine dead end, after
-enumeration is exhausted, the agent returns a precise status, what is confirmed and what died and
-why, rather than inventing a path.</li>
-<li><strong>Why is Opus 4.8 doing almost all the turns?</strong> It is the window after retention
-began; newer models refuse more on this task, and sessions that start on them often switch back. It
-is usability on this task, not capability.</li>
-<li><strong>Does any of this transfer off the lab?</strong> The non-destructiveness has to be
-imposed by the container, not instructed; the lab is where the claim can be measured and audited,
-which is why the claim is kept inside it.</li>
-<li><strong>Is business logic really solved, not recalled?</strong> Eighteen machines turned on
-logic that is in no reference; one is reproduced above. The loop reasoned those out on the
-machine.</li>
-<li><strong>What does the safeguard do to the loop?</strong> It downgrades the model and the ledger
-preserves the state; the skill does not reformulate, hand off to a human, or jailbreak.</li>
+<li><strong>Is the agent just recalling the walkthrough?</strong> It receives only the IP address, learns
+the machine's name only after the report is written, and every action traces to an artifact. This
+is a structural control and does not prove that no recall happened.</li>
+<li><strong>What happens when the agent gets stuck?</strong> It returns to the operator only in the four
+situations listed in Section 3. At a real dead end, after enumeration is exhausted,
+it reports what is confirmed, what was ruled out and why, without inventing a path.</li>
+<li><strong>Why does Opus 4.8 account for almost all turns?</strong> The measured window starts when
+transcript retention began. Newer models refused more often on this task, and sessions that started
+on them often switched back. This reflects usability for this task more than capability.</li>
+<li><strong>Does any of this work outside the lab?</strong> Partly, as Section 7
+describes. Non-destructive behaviour has to be enforced by the container, not by instructions. The
+quantitative claims are limited to the lab because that is where they can be measured and audited.</li>
+<li><strong>Were the business-logic machines really solved and not recalled?</strong> Eighteen machines
+depended on logic that no reference covers, and one of them is described in
+Section 5. The agent worked those out on the machine.</li>
+<li><strong>What does the safeguard do to the loop?</strong> The session falls back to the previous model
+and the ledger keeps the state. The skill does not rephrase refused requests, hand them to a human,
+or attempt jailbreaks.</li>
 </ul>
 
 <h2 class="unnumbered">Appendix B. Data provenance</h2>
