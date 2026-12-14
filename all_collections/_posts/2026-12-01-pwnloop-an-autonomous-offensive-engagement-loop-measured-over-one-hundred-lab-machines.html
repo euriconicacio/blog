@@ -71,7 +71,7 @@ argument further, reporting that CTF-style benchmarks with built-in hints are no
 an agent performs on real-world tasks. A recent survey [4] counts dozens of such systems, with
 task-completion rates ranging from single digits under naive prompting to 40&ndash;80% with more
 elaborate architectures. DeepRed [5] adds another open benchmark of realistic CTF challenges in
-isolated environments.</p>
+isolated environments. Closest to this paper in setting is hackingBuddyGPT [6], by Happe, Kaplan and Cito, which uses language models to escalate privileges autonomously on vulnerable Linux machines and compares how different models perform on that task.</p>
 
 <p>This paper is closer to an experience report than to a benchmark study. It follows one system over
 100 retired machines and one complete Pro Lab, and tracks how that system changed over 36 releases.
@@ -927,7 +927,7 @@ proof. The model and refusal statistics cover only one month, because that is al
 available, and may not generalise. The time and evidence figures come from our own classification of
 our own ledgers. Finally, the success count only counts successes: the machines that were not solved
 and the leads that went nowhere are also in the ledger, and the aggregate numbers should be read with
-them in mind. Taking all of this into account, the claim we make is a narrow one. A capable model
+them in mind. All 100 machines come from a single provider, so the methodology may be tuned to the style of Hack The Box challenges; running the same loop against a different testbed is the next step. Taking all of this into account, the claim we make is a narrow one. A capable model
 combined with careful loop engineering produced an agent that stops at well-defined points, bases
 its claims on artifacts, and measurably improved over 100 engagements.</p>
 
@@ -957,6 +957,8 @@ Testing (TermiBench / TermiAgent). <a href="https://arxiv.org/abs/2509.09207">ar
 LLM-based penetration-testing systems. <a href="https://arxiv.org/abs/2602.17622">arXiv:2602.17622</a>.</li>
 <li>DeepRed: An open benchmark for evaluating LLM agents on realistic CTF challenges.
 <a href="https://arxiv.org/abs/2604.19354">arXiv:2604.19354</a>.</li>
+<li>A. Happe, A. Kaplan, J. Cito. LLMs as Hackers: Autonomous Linux Privilege Escalation Attacks
+(hackingBuddyGPT). <a href="https://arxiv.org/abs/2310.11409">arXiv:2310.11409</a>.</li>
 <li>E. Nicacio. pwnloop: an autonomous engagement loop for lab machines.
 <a href="https://euriconicacio.github.io/blog/pwnloop-an-autonomous-engagement-loop-for-lab-machines/"><span class="handle">h3llh0und</span>, August 2026</a>.</li>
 <li>E. Nicacio. pwnloop, fifty-one machines.
